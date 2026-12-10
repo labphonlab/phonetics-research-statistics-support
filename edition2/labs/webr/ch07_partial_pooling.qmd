@@ -1,0 +1,60 @@
+---
+title: "部分プーリングを動かして確かめる（第7章）"
+format: live-html
+engine: knitr
+webr:
+  packages:
+    - lme4
+---
+
+{{< include ../_extensions/r-wasm/live/_knitr.qmd >}}
+
+第7章「部分プーリング」の対話教材である。ブラウザの中で R（webR）が動くので、インストールは要らない。最初の読み込みに数十秒かかる。
+
+スライダーで二つの量を変える。
+
+- **一人の話者の観測数**：話者 S02 が読んだ語の数（1〜20）
+- **話者間の傾きの SD**：有声・無声の差が話者によってどれだけ違うか（ms）
+
+S02 の「単純な差」（その話者の平均の差）と、混合効果モデルの推定を比べる。観測が少ないほど、また話者間のばらつきが小さいほど、推定は全体の平均の側へ引き寄せられる。
+
+```{ojs}
+//| echo: false
+viewof n_obs = Inputs.range([1, 20], {value: 20, step: 1, label: "S02 の観測数（条件ごと）"})
+viewof sd_slope = Inputs.range([2, 30], {value: 10, step: 1, label: "話者間の傾きの SD（ms）"})
+```
+
+```{webr}
+#| input:
+#|   - n_obs
+#|   - sd_slope
+library(lme4)
+set.seed(42)
+n_spk <- 10; n_word <- 20
+spk <- data.frame(speaker = sprintf("S%02d", 1:n_spk),
+                  u0 = rnorm(n_spk, 0, 8),
+                  u1 = rnorm(n_spk, 0, sd_slope))
+d <- expand.grid(speaker = spk$speaker, word = 1:n_word,
+                 condition = c("voiced", "voiceless"))
+d <- merge(d, spk)
+d$VOT <- 15 + d$u0 + (d$condition == "voiceless") * (55 + d$u1) +
+  rnorm(nrow(d), 0, 12)
+# S02 の観測を減らす
+d <- d[d$speaker != "S02" | d$word <= n_obs, ]
+
+fit <- lmer(VOT ~ condition + (1 + condition | speaker), data = d)
+s02 <- d[d$speaker == "S02", ]
+raw <- diff(tapply(s02$VOT, s02$condition, mean))
+model <- coef(fit)$speaker["S02", "conditionvoiceless"]
+grand <- fixef(fit)[["conditionvoiceless"]]
+round(c(単純な差 = raw, モデルの推定 = model, 全体の平均 = grand,
+        引き寄せ率 = 100 * (raw - model) / (raw - grand)), 1)
+```
+
+## 試してみること
+
+1. 観測数を 20 から 1 まで下げ、引き寄せ率がどう変わるかを見る。
+2. 観測数を 2 に固定して、傾きの SD を 2 と 30 で比べる。ばらつきが大きいと、なぜ引き寄せが弱くなるのか。SD が小さいと引き寄せ率が 100% を超えることがある。全体の平均そのものも推定値で、S02 の観測が減ると少し動くからである。
+3. 傾きの SD を 2 にすると、`boundary (singular) fit` の警告が出ることがある。第7章「診断と収束」の節と照らし合わせて、何が起きているかを説明する。
+
+本書の紙面の数値（`sim_vot()` のデータ）とは乱数の作り方が違うので、値は一致しない。傾向を確かめるための教材である。

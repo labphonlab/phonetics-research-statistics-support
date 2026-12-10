@@ -1,0 +1,10 @@
+# 実行の途中産物は置かない（本の原稿側で作る）
+_cache/
+# 図はコードを走らせれば手元に作られる。本の図そのものは公開しない
+figures/
+_fits/
+*.rds
+.Rhistory
+.RData
+.Rproj.user/
+renv/library/

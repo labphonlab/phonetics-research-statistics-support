@@ -1,0 +1,13 @@
+Type: Project
+Package: onseitokei2
+Title: 『音声研究のための統計解析』第2版の実行環境
+Version: 2.0.0
+Description: 本書の原稿（src/chNN.qmd）と付属の実習を実行するのに使うパッケージ。
+    版は renv.lock に記録してある（renv::restore() でそろえる）。
+Imports:
+    arrow, bayesplot, betareg, brms, car, class, coxme, dagitty, DBI,
+    DHARMa, diptest, dplyr, duckdb, emmeans, fda, glmmTMB, gratia, httr,
+    irr, itsadug, jsonlite, knitr, lme4, lmerTest, lmtest, loo,
+    marginaleffects, MASS, mclust, mgcv, mice, nnet, numDeriv, ordinal,
+    patchwork, phonTools, posterior, ragg, readr, renv, rstan, sandwich,
+    showtext, simr, survival, sysfonts, targets, tidyr, tidyverse, TOSTER
