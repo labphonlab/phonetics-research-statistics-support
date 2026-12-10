@@ -1,5 +1,8 @@
 # 音声研究のための統計解析 — Notebook
 
+> **第2版（『音声研究のための統計解析 ― Rで学ぶ統計モデリングと再現可能な研究実践』）のコード・データ・練習問題の解答・正誤表は、[`edition2/`](edition2/) にあります。**
+> これより下の説明は、第1版（『― RとColaboratoryで学ぶ実践ハンドブック』）のものです。第1版の正誤は [`edition2/ERRATA.md`](edition2/ERRATA.md) の「第1版」の節にまとめています。
+
 [![Validate public package](https://github.com/labphonlab/phonetics-research-statistics-support/actions/workflows/validate.yml/badge.svg)](https://github.com/labphonlab/phonetics-research-statistics-support/actions/workflows/validate.yml)
 [![Release](https://img.shields.io/github/v/release/labphonlab/phonetics-research-statistics-support)](https://github.com/labphonlab/phonetics-research-statistics-support/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
