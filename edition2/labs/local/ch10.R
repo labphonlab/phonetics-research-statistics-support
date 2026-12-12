@@ -54,11 +54,11 @@ dp <- bind_rows(
   tibble(prior = "尺度を考えた事前分布", y = as.vector(y_w)))
 p <- ggplot(dp, aes(y)) +
   geom_histogram(binwidth = 10, fill = "grey60", colour = "grey30",
-                 linewidth = 0.2) +
+                 linewidth = 0.47) +
   facet_wrap(~ prior, ncol = 1, scales = "free_y") +
   coord_cartesian(xlim = c(-300, 300)) +
   labs(x = "事前予測の VOT（ms）", y = "度数")
-save_fig(p, "ch10-prior-predictive", w = 5.2, h = 3.6)
+save_fig(p, "ch10-prior-predictive", w = 3.92, h = 2.71)
 
 # -------- 当てはめと収束の診断
 vars <- c("b_Intercept", "b_conditionvoiceless",
@@ -75,8 +75,8 @@ c(divergent = sum(np$Value[np$Parameter == "divergent__"]),
 n_div <- sum(np$Value[np$Parameter == "divergent__"])
 p <- mcmc_trace(m_slope, pars = c("b_conditionvoiceless",
   "sd_speaker__conditionvoiceless"), facet_args = list(ncol = 1)) +
-  theme_book(9) + theme(legend.position = "none")
-save_fig(p, "ch10-trace", w = 5.4, h = 3.4)
+  theme_book() + theme(legend.position = "none")
+save_fig(p, "ch10-trace", w = 4.2, h = 2.64)
 
 # -------- 事後予測チェックとモデルの修正
 yrep <- posterior_predict(m_slope, ndraws = 1000)
@@ -85,12 +85,12 @@ sd_obs <- sd_by(vot$VOT)
 sd_rep <- t(apply(yrep, 1, sd_by))
 ppp <- colMeans(sweep(sd_rep, 2, sd_obs) >= 0)
 rbind(observed = sd_obs, rep_mean = colMeans(sd_rep), ppp = ppp)
-p1 <- ppc_dens_overlay(vot$VOT, yrep[1:40, ]) + theme_book(9) +
+p1 <- ppc_dens_overlay(vot$VOT, yrep[1:40, ]) + theme_book() +
   labs(x = "VOT（ms）")
 p2 <- ppc_stat_grouped(vot$VOT, yrep, group = vot$condition,
-                       stat = "sd") + theme_book(9) +
+                       stat = "sd") + theme_book() +
   theme(legend.position = "none")
-save_fig(p1 / p2, "ch10-ppc", w = 5.4, h = 4.6)
+save_fig(p1 / p2, "ch10-ppc", w = 4.48, h = 3.82)
 f_het <- bf(VOT ~ condition + (1 + condition | speaker) +
               (1 | word), sigma ~ condition)
 pr_het <- c(pr_weak[pr_weak$class != "sigma", ],
@@ -102,8 +102,8 @@ yrep2 <- posterior_predict(m_het, ndraws = 1000)
 sd_rep2 <- t(apply(yrep2, 1, sd_by))
 ppp2 <- colMeans(sweep(sd_rep2, 2, sd_obs) >= 0)
 np2 <- nuts_params(m_het)
-rh2 <- summarise_draws(as_draws_df(m_het), "rhat") |>
-  filter(variable != "lp__")
+rh2 <- summarise_draws(as_draws_df(m_het), "rhat", "ess_bulk",
+  "ess_tail") |> filter(variable != "lp__")
 c(ppp2, divergent = sum(np2$Value[np2$Parameter == "divergent__"]),
   max_rhat = max(rh2$rhat, na.rm = TRUE))
 
@@ -138,7 +138,7 @@ p <- ggplot(tibble(b = b_post), aes(b)) +
   scale_linetype_manual(values = c("solid", "dashed", "dotted"),
                         name = NULL) +
   labs(x = "無声と有声の VOT の差（ms）", y = "事後密度")
-save_fig(p, "ch10-three-values", w = 5.2, h = 3.2)
+save_fig(p, "ch10-three-values", w = 4.2, h = 2.58)
 sg_vd <- exp(dr$b_sigma_Intercept)
 sg_vl <- exp(dr$b_sigma_Intercept + dr$b_sigma_conditionvoiceless)
 post <- list(b = b_post,
@@ -208,7 +208,8 @@ p <- ggplot(dl, aes(diff, linetype = target)) +
   scale_linetype_manual(values = c("solid", "dashed", "dotted"),
                         name = NULL) +
   labs(x = "無声 − 有声の VOT の差（ms）", y = "予測密度")
-save_fig(p, "ch10-new-speaker", w = 5.2, h = 3.2)
+p <- p + theme(plot.margin = margin(5.5, 10, 5.5, 5.5))
+save_fig(p, "ch10-new-speaker", w = 4.2, h = 2.58)
 
 # -------- モデル比較：LOO と話者単位の交差検証
 pr_int <- pr_weak[pr_weak$class != "cor", ]
@@ -231,6 +232,11 @@ loo_compare(kf)
 lc <- as.data.frame(loo_compare(loos))
 kc <- as.data.frame(loo_compare(kf))
 row_of <- function(d, m) d[d$model == m, ]
+pw <- sapply(kf, function(k) k$pointwise[, "elpd_kfold"])
+se_spk <- function(a, b) {   # 話者ごとに差を合計してから標準誤差を出す
+  d <- tapply(pw[, a] - pw[, b], vot$speaker, sum)
+  sqrt(length(d) * var(d))
+}
 
 # -------- よくある誤り：診断を見ずに結果を読む
 m_short <- suppressWarnings(update(m_slope, iter = 200, warmup = 100,

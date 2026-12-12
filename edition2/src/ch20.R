@@ -162,19 +162,25 @@ keep("ch20.act_df", actual[["df"]], 1)
 keep("ch20.cl_df", claims[["df"]], 0)
 
 # --- チャンク: crossref ---
-crossref_check <- function(doi) {
+crossref_check <- function(doi, author, year) {
   url <- paste0("https://api.crossref.org/works/",
                 utils::URLencode(doi, reserved = TRUE))
   r <- tryCatch(httr::GET(url, httr::timeout(10)), error = \(e) NULL)
-  if (is.null(r)) return(data.frame(doi, found = NA, title = NA))
-  if (httr::status_code(r) != 200)
-    return(data.frame(doi, found = FALSE, title = NA))
-  m <- httr::content(r, as = "parsed")$message
-  data.frame(doi, found = TRUE, title = substr(m$title[[1]], 1, 40))
+  code <- if (is.null(r)) 0 else httr::status_code(r)
+  out <- data.frame(result = "照会失敗", title = NA)
+  if (code == 404) out$result <- "記録なし"
+  if (code == 200) {
+    m <- httr::content(r, as = "parsed")$message
+    same <- identical(m$author[[1]]$family, author) &&
+      m$issued$`date-parts`[[1]][[1]] == year
+    out$result <- if (same) "著者・年が一致" else "書誌不一致"
+    out$title <- substr(m$title[[1]], 1, 24)
+  }
+  out
 }
-refs <- c(real = "10.1016/j.jml.2012.11.001",      # Barr et al. (2013)
-          invented = "10.1016/j.wocn.2021.101234") # AI の例の DOI
-do.call(rbind, lapply(refs, crossref_check))
+rbind(real = crossref_check("10.1016/j.jml.2012.11.001", "Barr", 2013),
+      invented = crossref_check("10.1016/j.wocn.2021.101234",
+                                "Kobayashi", 2021))
 
 # == 検証のチェックリスト ==
 

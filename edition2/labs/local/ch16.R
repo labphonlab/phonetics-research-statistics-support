@@ -49,7 +49,7 @@ p <- ggplot(lmk, aes(avg, diff)) +
   geom_hline(yintercept = ba[["bias"]], linewidth = 0.7) +
   geom_hline(yintercept = loa, linetype = "dashed", colour = "grey30") +
   labs(x = "2つの測定の平均（ms）", y = "差：MFA − 手動（ms）")
-save_fig(p, "ch16-bland-altman", w = 4.6, h = 3.2)
+save_fig(p, "ch16-bland-altman", w = 3.92, h = 2.73)
 
 # -------- 誤差は統計にどう伝わるか
 sd_u <- sqrt(2) * ba[["sd"]]
@@ -132,10 +132,9 @@ b_me
 # -------- 抽出の失敗は、きしみ声の結果ではない
 sim_f0_fail <- function(seed = 16, n_spk = 30, n_item = 30) {
   set.seed(seed)
+  pos <- c("medial", "final")
   d <- expand_grid(speaker = factor(sprintf("S%02d", 1:n_spk)),
-                   item = 1:n_item) |>
-    mutate(condition = rep(c("medial", "final"), length.out = n()),
-           condition = factor(condition, c("medial", "final")))
+                   item = 1:n_item, condition = factor(pos, pos))
   spk <- tibble(speaker = levels(d$speaker),
                 f0_spk = rnorm(n_spk, 0, 15),
                 noisy = rep(c(0, 1), length.out = n_spk),
@@ -152,6 +151,7 @@ sim_f0_fail <- function(seed = 16, n_spk = 30, n_item = 30) {
            f0_obs = if_else(failed == 1, NA_real_, f0_true))
 }
 fl <- sim_f0_fail()
+stopifnot(table(fl$speaker, fl$item, fl$condition) == 1)  # 交差の確認
 rate <- fl |> group_by(condition) |>
   summarise(fail = mean(failed), creak = mean(creak))
 rate_ns <- fl |> group_by(noisy, condition) |>
@@ -170,6 +170,10 @@ or_crude <- exp(fixef(m_f0)[["conditionfinal"]])
 or_adj <- exp(fixef(m_f1)[["conditionfinal"]])
 or_creak <- exp(fixef(m_f1)[["creak_aud"]])
 or_noisy <- exp(fixef(m_f1)[["noisy"]])
+# 照合用：生成に使ったきしみ声そのもの（実データには無い）を入れる
+m_f2 <- glmer(failed ~ condition + creak + noisy + factor(floor) +
+                (1 | speaker), family = binomial, data = fl)
+or_true <- exp(fixef(m_f2)[["conditionfinal"]])
 
 # -------- 多重代入と感度分析
 cc <- function(dd, y) coef(summary(lmer(reformulate("condition", y) |>
@@ -207,7 +211,7 @@ p <- ggplot(tip, aes(delta, estimate)) +
   geom_ribbon(aes(ymin = lo, ymax = hi), fill = "grey80", alpha = 0.7) +
   geom_line(linewidth = 0.7) + geom_point(shape = 16, size = 1.8) +
   labs(x = "補った値に足すずれ δ（Hz）", y = "文末 − 文中の F0 差（Hz）")
-save_fig(p, "ch16-tipping", w = 4.6, h = 3.1)
+save_fig(p, "ch16-tipping", w = 3.92, h = 2.64)
 tp <- approx(tip$estimate, tip$delta, xout = 0)$y
 tp_lo <- approx(tip$hi, tip$delta, xout = 0)$y
 

@@ -70,6 +70,7 @@ g <- cmp |> summarise(vot = mean(VOT_ms), seg = mean(seg_ms),
 d_vot <- diff(g$vot); d_seg <- diff(g$seg)
 all_r <- cor(cmp$VOT_ms, cmp$seg_ms)
 prev <- cmp |> filter(VOT_ms < 0)
+n_early <- sum(prev$t_voice < prev$seg_start)
 p <- ggplot(cmp, aes(VOT_ms, seg_ms, shape = condition)) +
   geom_vline(xintercept = 0, colour = "grey60", linewidth = 0.3) +
   geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
@@ -77,8 +78,8 @@ p <- ggplot(cmp, aes(VOT_ms, seg_ms, shape = condition)) +
   scale_shape_manual(values = c(16, 1), name = "条件",
                      labels = c("有声", "無声")) +
   labs(x = "ランドマークから計算した VOT（ms）",
-       y = "MFA の区間長（ms）")
-save_fig(p, "ch02-seg-vs-vot", w = 4.8, h = 3.4)
+       y = "子音の区間長（ms）")
+save_fig(p, "ch02-seg-vs-vot", w = 3.92, h = 2.78)
 
 # -------- よくある誤り：秒と ms
 lm_tbl |>

@@ -43,6 +43,13 @@ d_ll <- qnorm((h + 0.5) / (nt + 1)) - qnorm((f + 0.5) / (nt + 1))
 c(n_inf = sum(!is.finite(d_none)),
   mean_drop = mean(d_none[is.finite(d_none)]),
   mean_loglin = mean(d_ll))
+# 期待値（40試行のすべてのヒット数・誤警報数について確率で重みづける）
+g <- expand.grid(h = 0:nt, f = 0:nt)
+w <- dbinom(g$h, nt, pnorm(d_true / 2)) * dbinom(g$f, nt, pnorm(-d_true / 2))
+dg <- qnorm(g$h / nt) - qnorm(g$f / nt)
+e_drop <- sum((w * dg)[is.finite(dg)]) / sum(w[is.finite(dg)])
+e_ll <- sum(w * (qnorm((g$h + 0.5) / (nt + 1)) -
+                   qnorm((g$f + 0.5) / (nt + 1))))
 
 # -------- ROC：基準を動かして感度を見る
 set.seed(21)
@@ -63,7 +70,7 @@ p <- ggplot(roc, aes(fa, hit)) +
   geom_line() + geom_point(size = 2.2) +
   coord_equal(xlim = c(0, 1), ylim = c(0, 1)) +
   labs(x = "誤警報率", y = "ヒット率")
-save_fig(p, "ch13-roc", w = 3.6, h = 3.6)
+save_fig(p, "ch13-roc", w = 2.52, h = 2.52)
 
 # -------- 感度の差と個人差を GLMM で推定する
 sim_sdt <- function(seed = 13, n_l = 30, n_trial = 60,
@@ -127,6 +134,10 @@ sd_rat <- attr(VarCorr(m_clmm)$rater, "stddev")
 sd_spk_h <- attr(VarCorr(m_clmm)$speaker, "stddev")
 
 # -------- よくある誤り：評定を数値として平均する
+# 生成値から、評定の平均の期待値を計算する（ランダム効果は0）
+e_rating <- function(eta) 1 + sum(1 - plogis(c(-1, 0.5, 1.5, 2.5) - eta))
+up_l <- e_rating(1) - e_rating(0)          # 学習者：朗読 → 自発
+up_n <- e_rating(-3 + 1) - e_rating(-3)    # 母語話者
 cache_f <- "_cache/ch13/falsepos.rds"
 if (file.exists(cache_f)) fp <- readRDS(cache_f) else {
   fp <- t(sapply(1:200, function(i) {
@@ -168,7 +179,7 @@ p <- ggplot(rt, aes(rt)) + geom_histogram(bins = 50, fill = "grey60",
                                             colour = "white") +
   facet_wrap(~ cond, labeller = as_labeller(c(easy = "容易", hard = "困難"))) +
   labs(x = "反応時間（ms）", y = "試行数")
-save_fig(p, "ch13-rt-dist", w = 5.2, h = 2.8)
+save_fig(p, "ch13-rt-dist", w = 3.92, h = 2.11)
 m_log <- lmer(log(rt) ~ cond + (1 | subj) + (1 | item), data = rt)
 m_raw <- lmer(rt ~ cond + (1 | subj) + (1 | item), data = rt)
 m_gam <- glmer(rt ~ cond + (1 | subj) + (1 | item), data = rt,
@@ -213,10 +224,11 @@ p <- ggplot(sens, aes(pct, rule)) +
              colour = "grey40") +
   geom_linerange(aes(xmin = lo, xmax = hi)) +
   geom_point(size = 2) + labs(x = "困難条件での反応時間の増加（%）", y = NULL)
-save_fig(p, "ch13-sensitivity", w = 5.6, h = 3.2)
+save_fig(p, "ch13-sensitivity", w = 4.2, h = 2.4)
 
 # -------- 実測データで確かめる（Lab B）
-h95 <- load_h95() |> filter(group %in% c("男性", "女性")) |>
+h95_import <- load_h95()
+h95 <- h95_import |> filter(group %in% c("男性", "女性")) |>
   group_by(speaker) |>
   mutate(across(c(f1, f2, dur), ~ as.numeric(scale(.x)),
                 .names = "{.col}_n")) |>
@@ -226,6 +238,9 @@ dprime_pair <- function(d, v1, v2, cue) {
   (mean(x1) - mean(x2)) / sqrt((var(x1) + var(x2)) / 2)
 }
 cues <- c("f1_n", "f2_n", "dur_n")
+c(imported = nrow(h95_import), adult_rows_for_scaling = nrow(h95),
+  pair_i_I = sum(h95$vowel %in% c("i", "I")),
+  pair_E_ae = sum(h95$vowel %in% c("E", "{")))
 rbind("i-I" = sapply(cues, function(k) dprime_pair(h95, "i", "I", k)),
       "E-ae" = sapply(cues, function(k) dprime_pair(h95, "E", "{", k)))
 dd <- sapply(cues, function(k) dprime_pair(h95, "i", "I", k))

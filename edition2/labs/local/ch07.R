@@ -34,11 +34,11 @@ spk_means <- vot |> group_by(speaker, condition) |>
   summarise(VOT = mean(VOT))
 grand <- vot |> group_by(condition) |> summarise(VOT = mean(VOT))
 p <- ggplot(spk_means, aes(condition, VOT, group = speaker)) +
-  geom_line(colour = "grey55", linewidth = 0.4) +
+  geom_line(colour = "grey55", linewidth = 0.46) +
   geom_point(colour = "grey40", size = 1) +
   geom_line(data = grand, aes(group = 1), linewidth = 1.3) +
   labs(x = "条件", y = "平均 VOT（ms）")
-save_fig(p, "ch07-speaker-lines", w = 4.2, h = 3.2)
+save_fig(p, "ch07-speaker-lines", w = 3.64, h = 2.77)
 
 # -------- モデルを当てて出力を読む
 m1 <- lmer(VOT ~ condition + (1 + condition | speaker) + (1 | word),
@@ -57,8 +57,10 @@ set.seed(42); drawn_sd <- { invisible(rnorm(10, 0, 6)); sd(rnorm(10, 0, 10)) }
 # -------- ランダム傾きを許すと何が変わるか
 m0 <- lmer(VOT ~ condition + (1 | speaker) + (1 | word), data = vot)
 fe0 <- coef(summary(m0))
-round(rbind(slope = fe["conditionvoiceless", ],
-            intercept_only = fe0["conditionvoiceless", ]), 3)
+tb <- rbind(slope = fe["conditionvoiceless", ],
+            intercept_only = fe0["conditionvoiceless", ])
+data.frame(round(tb[, 1:4], 2), check.names = FALSE,
+           p = format.pval(tb[, 5], digits = 2, eps = 0.001))
 
 # -------- 部分プーリング
 fit_thin <- function(keep_n) {
@@ -104,8 +106,14 @@ p <- ggplot(d_res, aes(fitted, resid, shape = condition)) +
   geom_point(size = 1.3) +
   scale_shape_manual(values = c(1, 16), name = "条件") +
   labs(x = "当てはめ値（ms）", y = "残差（ms）")
-save_fig(p, "ch07-resid", w = 4.8, h = 3.0)
+save_fig(p, "ch07-resid", w = 3.92, h = 2.45)
 res_sd <- tapply(d_res$resid, d_res$condition, sd)
+# 残差の SD を条件ごとに変えたモデル（固定効果とランダム効果は m1 と同じ）
+m_het <- glmmTMB::glmmTMB(VOT ~ condition + (1 + condition | speaker) +
+                            (1 | word), dispformula = ~ condition,
+                          data = vot, REML = TRUE)
+fe_het <- coef(summary(m_het))$cond["conditionvoiceless", ]
+sd_het <- exp(cumsum(glmmTMB::fixef(m_het)$disp))
 
 # -------- 実測データで確かめる（Lab B）
 h95 <- load_h95() |>

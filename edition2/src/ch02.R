@@ -111,6 +111,7 @@ g <- cmp |> summarise(vot = mean(VOT_ms), seg = mean(seg_ms),
 d_vot <- diff(g$vot); d_seg <- diff(g$seg)
 all_r <- cor(cmp$VOT_ms, cmp$seg_ms)
 prev <- cmp |> filter(VOT_ms < 0)
+n_early <- sum(prev$t_voice < prev$seg_start)
 keep("ch02.seg_v", g$seg[1], 0)
 keep("ch02.seg_vl", g$seg[2], 0)
 keep("ch02.gap_v", g$gap[1], 0)
@@ -130,11 +131,13 @@ p <- ggplot(cmp, aes(VOT_ms, seg_ms, shape = condition)) +
   scale_shape_manual(values = c(16, 1), name = "条件",
                      labels = c("有声", "無声")) +
   labs(x = "ランドマークから計算した VOT（ms）",
-       y = "MFA の区間長（ms）")
-save_fig(p, "ch02-seg-vs-vot", w = 4.8, h = 3.4)
+       y = "子音の区間長（ms）")
+save_fig(p, "ch02-seg-vs-vot", w = 3.92, h = 2.78)
 keep("ch02.d_vot", d_vot, 0)
 keep("ch02.d_seg", d_seg, 0)
 keep("ch02.d_gap", d_vot - d_seg, 0)
+keep("ch02.n_prev3", nrow(prev), 0)
+keep("ch02.n_early", n_early, 0)
 
 # == よくある誤り：秒と ms ==
 
@@ -194,7 +197,11 @@ table(pb$ipa)
 
 # == 報告の書き方 ==
 keep("ch02.rep_prev", vot_sum$n_prevoiced[1], 0)
+keep("ch02.rep_dvot", d_vot, 0)
+keep("ch02.rep_dseg", d_seg, 0)
 keep("ch02.rep_prev_en", vot_sum$n_prevoiced[1], 0)
+keep("ch02.rep_dvot_en", d_vot, 0)
+keep("ch02.rep_dseg_en", d_seg, 0)
 
 # == まとめ ==
 

@@ -64,10 +64,10 @@ p <- rh |> pivot_longer(c(`%V`, dC, varco, nPVI)) |>
     c("%V（%）", "ΔC（ms）", "varco（%）", "nPVI"))) |>
   ggplot(aes(value)) +
   geom_histogram(bins = 20, fill = "grey60", colour = "grey30",
-                 linewidth = 0.2) +
+                 linewidth = 0.47) +
   facet_wrap(~ name, scales = "free", nrow = 1) +
   labs(x = "指標の値", y = "発話数")
-save_fig(p, "ch11-rhythm-metrics", w = 5.8, h = 2.4)
+save_fig(p, "ch11-rhythm-metrics", w = 5.04, h = 2.09)
 rs <- rh |> pivot_longer(c(`%V`, dC, varco, nPVI)) |>
   group_by(name) |> summarise(mn = min(value), mx = max(value), s = sk(value))
 get_rs <- function(n, col) rs[[col]][rs$name == n]
@@ -185,6 +185,8 @@ sp <- bind_rows(
 round(cor(sp[, 1:4]), 2)
 cm <- cor(sp[, 1:4]); gm <- sp |> group_by(fric) |>
   summarise(across(cog:kurt, mean))
+cm_s <- cor(sp[sp$fric == "s", 1:4])      # カテゴリ内の相関
+cm_sh <- cor(sp[sp$fric == "sh", 1:4])
 
 # -------- 関数データ解析
 f0d <- sim_f0_traj()
@@ -204,6 +206,8 @@ fit_pc <- function(pc_name) {
 }
 round(t(sapply(c("PC1", "PC2", "PC3"), fit_pc)), 2)
 cs <- t(sapply(c("PC1", "PC2", "PC3"), fit_pc))
+v1 <- as.data.frame(VarCorr(lmer(PC1 ~ condition + (1 | speaker), data = sc)))
+icc1 <- v1$vcov[1] / sum(v1$vcov)   # PC1 の得点の分散のうち話者間の割合
 ev <- fda::eval.fd(tt, pc$meanfd)[, 1]
 pcs <- map_dfr(1:2, function(k) {
   h <- fda::eval.fd(tt, pc$harmonics[k])[, 1]; s <- sqrt(pc$values[k])
@@ -215,7 +219,8 @@ p <- ggplot(pcs, aes(time)) +
   geom_line(aes(y = up), linetype = "dashed") +
   geom_line(aes(y = down), linetype = "dotted") +
   facet_wrap(~ pc) + labs(x = "正規化時間", y = "F0（Hz）")
-save_fig(p, "ch11-fpca", w = 5.4, h = 2.8)
+p <- p + theme(panel.spacing.x = unit(12, "pt"))
+save_fig(p, "ch11-fpca", w = 4.48, h = 2.32)
 
 # -------- 実測データで確かめる（Lab B）
 pb <- load_pb52() |> mutate(log_f0 = log(f0))

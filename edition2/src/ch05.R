@@ -52,6 +52,10 @@ anova(m_je)
 cf <- coef(summary(m_je)); tv <- cf["lang英語", "t value"]
 fv <- anova(m_je)[["F value"]][1]
 tw <- t.test(VOT ~ lang, data = je)
+# 報告例の HC3：同じ je のモデルに当てる
+hc_je <- lmtest::coeftest(m_je, vcov = sandwich::vcovHC(m_je, type = "HC3"))
+ci_hc_je <- hc_je["lang英語", 1] +
+  c(-1, 1) * qt(.975, df.residual(m_je)) * hc_je["lang英語", 2]
 keep("ch05.int", cf["(Intercept)", "Estimate"], 1)
 keep("ch05.b_en", cf["lang英語", "Estimate"], 1)
 keep("ch05.t_lm", tv, 2)
@@ -86,7 +90,7 @@ p <- ggplot(je, aes(rate, VOT, shape = lang, linetype = lang)) +
   scale_shape_manual(values = BOOK_SHAPES, name = "母語") +
   scale_linetype_manual(values = BOOK_LTY, name = "母語") +
   labs(x = "話速（音節/秒）", y = "話者の平均 VOT（ms）")
-save_fig(p, "ch05-interaction", w = 4.8, h = 3.2)
+save_fig(p, "ch05-interaction", w = 3.64, h = 2.43)
 keep("ch05.i_int", ci["(Intercept)", "Estimate"], 1)
 keep("ch05.i_rate", ci["rate_c", "Estimate"], 1)
 keep("ch05.i_lang", ci["lang英語", "Estimate"], 1)
@@ -104,7 +108,7 @@ p1 <- ggplot(dd, aes(fitted, resid, shape = lang)) +
 p2 <- ggplot(dd, aes(sample = resid)) + stat_qq(size = 1.2) + stat_qq_line() +
   labs(x = "理論分位点", y = "残差の分位点（ms）")
 p <- p1 + p2 + plot_layout(widths = c(1.15, 1))
-save_fig(p, "ch05-diag", w = 6.2, h = 3.0)
+save_fig(p, "ch05-diag", w = 4.76, h = 2.3)
 rs <- tapply(dd$resid, dd$lang, sd)
 keep("ch05.rs_ja", rs[["日本語"]], 1)
 keep("ch05.rs_en", rs[["英語"]], 1)
@@ -124,12 +128,12 @@ boot <- replicate(2000, {
   b <- dc |> group_by(lang) |> slice_sample(prop = 1, replace = TRUE)
   diff(tapply(b$VOT, b$lang, mean))
 })
-perm <- replicate(2000, {
-  g <- sample(dc$lang); diff(tapply(dc$VOT, g, mean))
+perm <- replicate(2000, {   # ラベルを並べ替え、Welch の t を計算する
+  g <- sample(dc$lang); t.test(dc$VOT ~ g)$statistic
 })
-obs <- diff(tapply(dc$VOT, dc$lang, mean))
-c(boot_lo = quantile(boot, .025), boot_hi = quantile(boot, .975),
-  perm_p = (sum(abs(perm) >= abs(obs)) + 1) / 2001)
+t_obs <- t.test(VOT ~ lang, data = dc)$statistic
+round(quantile(boot, c(.025, .975)), 1)
+format.pval((sum(abs(perm) >= abs(t_obs)) + 1) / 2001, eps = 0.001)
 
 # --- チャンク: robust-values ---
 wc <- t.test(VOT ~ lang, data = dc)
@@ -138,12 +142,13 @@ ci_welch <- -rev(wc$conf.int)
 ci_hc <- hc3["lang英語", 1] + c(-1, 1) * qt(.975, df.residual(m_c)) * hc3["lang英語", 2]
 ci_rb <- rb["lang英語", 1] + c(-1, 1) * qt(.975, df.residual(m_c)) * rb["lang英語", 2]
 ci_boot <- unname(quantile(boot, c(.025, .975)))
+obs <- diff(tapply(dc$VOT, dc$lang, mean))
 res <- tibble(
   method = c("lm（等分散）", "Welch", "HC3 標準誤差", "頑健回帰 rlm", "ブートストラップ"),
   est = c(coef(m_c)[2], diff(wc$estimate), hc3["lang英語", 1], rb["lang英語", 1], obs),
   lo = c(ci_lm[1], ci_welch[1], ci_hc[1], ci_rb[1], ci_boot[1]),
   hi = c(ci_lm[2], ci_welch[2], ci_hc[2], ci_rb[2], ci_boot[2]))
-pp <- (sum(abs(perm) >= abs(obs)) + 1) / 2001
+pp <- (sum(abs(perm) >= abs(t_obs)) + 1) / 2001
 keep("ch05.r1_e", res$est[1], 1)
 keep("ch05.r1_l", res$lo[1], 1)
 keep("ch05.r1_h", res$hi[1], 1)
@@ -160,7 +165,7 @@ keep("ch05.r5_e", res$est[5], 1)
 keep("ch05.r5_l", res$lo[5], 1)
 keep("ch05.r5_h", res$hi[5], 1)
 keep("ch05.rb_diff", res$est[1] - res$est[4], 1)
-keep("ch05.perm_p", pp, 4)
+keep_p("ch05.perm_p", pp)
 
 # == 変換：差を「比」として読む ==
 
@@ -232,12 +237,16 @@ keep("ch05.rep_hi", -tw$conf.int[1], 1)
 keep("ch05.rep_df", tw$parameter, 1)
 keep("ch05.rep_t", -tw$statistic, 2)
 keep_p("ch05.rep_p", tw$p.value)
+keep("ch05.rep_hc_lo", ci_hc_je[1], 1)
+keep("ch05.rep_hc_hi", ci_hc_je[2], 1)
 keep("ch05.rep_d_en", cf["lang英語", "Estimate"], 1)
 keep("ch05.rep_lo_en", -tw$conf.int[2], 1)
 keep("ch05.rep_hi_en", -tw$conf.int[1], 1)
 keep("ch05.rep_df_en", tw$parameter, 1)
 keep("ch05.rep_t_en", -tw$statistic, 2)
 keep_p("ch05.rep_p_en", tw$p.value)
+keep("ch05.rep_hc_lo_en", ci_hc_je[1], 1)
+keep("ch05.rep_hc_hi_en", ci_hc_je[2], 1)
 
 # == まとめ ==
 

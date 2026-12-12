@@ -159,10 +159,10 @@ p <- ggplot(dd, aes(est, lab)) +
   annotate("rect", xmin = -sesoi, xmax = sesoi, ymin = -Inf, ymax = Inf,
            fill = "grey85") +
   geom_vline(xintercept = 0, linetype = "dashed", colour = "grey40") +
-  geom_linerange(aes(xmin = lo95, xmax = hi95), linewidth = 0.4) +
+  geom_linerange(aes(xmin = lo95, xmax = hi95), linewidth = 0.46) +
   geom_linerange(aes(xmin = lo90, xmax = hi90), linewidth = 1.3) +
   geom_point(size = 2.2) + labs(x = "速い発話 − 遅い発話の VOT（ms）", y = NULL)
-save_fig(p, "ch14-tost", w = 5.4, h = 2.4)
+save_fig(p, "ch14-tost", w = 4.2, h = 1.87)
 spk_m <- aggregate(vot ~ speaker + cond, sm, mean)
 wide <- reshape(spk_m, idvar = "speaker", timevar = "cond",
                 direction = "wide")

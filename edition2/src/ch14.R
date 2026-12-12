@@ -246,10 +246,10 @@ p <- ggplot(dd, aes(est, lab)) +
   annotate("rect", xmin = -sesoi, xmax = sesoi, ymin = -Inf, ymax = Inf,
            fill = "grey85") +
   geom_vline(xintercept = 0, linetype = "dashed", colour = "grey40") +
-  geom_linerange(aes(xmin = lo95, xmax = hi95), linewidth = 0.4) +
+  geom_linerange(aes(xmin = lo95, xmax = hi95), linewidth = 0.46) +
   geom_linerange(aes(xmin = lo90, xmax = hi90), linewidth = 1.3) +
   geom_point(size = 2.2) + labs(x = "速い発話 − 遅い発話の VOT（ms）", y = NULL)
-save_fig(p, "ch14-tost", w = 5.4, h = 2.4)
+save_fig(p, "ch14-tost", w = 4.2, h = 1.87)
 
 # --- チャンク: toster ---
 spk_m <- aggregate(vot ~ speaker + cond, sm, mean)
@@ -268,7 +268,7 @@ keep_p("ch14.tt_p2", st$p.value)
 mu <- sc95$estimate; se <- sc95$SE; dfs <- sc95$df
 p_rope <- pt((sesoi - mu) / se, dfs) - pt((-sesoi - mu) / se, dfs)
 keep("ch14.rope_d", sesoi, 0)
-keep("ch14.rope_p", 100 * p_rope, 1)
+keep("ch14.rope_p", 100 * p_rope, 2)
 
 # --- チャンク: brms-rope（本文では実行しない例） ---
 # library(brms)

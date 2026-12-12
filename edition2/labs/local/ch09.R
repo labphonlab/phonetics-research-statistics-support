@@ -18,11 +18,11 @@ spk_m <- f0d |> group_by(speaker, condition, time) |>
 grand <- f0d |> group_by(condition, time) |> summarise(f0 = mean(f0))
 p <- ggplot(spk_m, aes(time, f0, group = interaction(speaker, condition),
                        linetype = condition)) +
-  geom_line(colour = "grey70", linewidth = 0.3) +
+  geom_line(colour = "grey55", linewidth = 0.46) +
   geom_line(data = grand, aes(group = condition), linewidth = 1.1) +
   scale_linetype_manual(values = c("solid", "dashed"), name = "条件") +
   labs(x = "正規化時間", y = "F0（Hz）")
-save_fig(p, "ch09-trajectories", w = 5.2, h = 3.2)
+save_fig(p, "ch09-trajectories", w = 4.2, h = 2.58)
 spk_t <- f0d |> group_by(speaker, condition, time) |>
   summarise(f0 = mean(f0)) |> ungroup() |>
   pivot_wider(names_from = condition, values_from = f0)
@@ -57,13 +57,13 @@ nd <- expand_grid(time = seq(0, 1, length.out = 101),
   mutate(cond_o = factor(condition, c("A", "B"), ordered = TRUE))
 nd$sm <- predict(m_sm, nd, exclude = "s(speaker)")
 nd$lin <- predict(m_lin, nd, exclude = "s(speaker)")
-off <- mean(d9$f0) - mean(nd$sm)
 p <- ggplot(nd, aes(time)) +
-  geom_point(data = grand, aes(y = f0 - off), shape = 1, colour = "grey30") +
+  geom_point(data = grand, aes(y = f0), shape = 1, colour = "grey30") +
   geom_line(aes(y = sm), linewidth = 0.9) +
   geom_line(aes(y = lin), linetype = "dashed", linewidth = 0.8) +
   facet_wrap(~ condition) + labs(x = "正規化時間", y = "F0（Hz）")
-save_fig(p, "ch09-lin-vs-smooth", w = 5.6, h = 2.8)
+p <- p + theme(panel.spacing.x = unit(12, "pt"))
+save_fig(p, "ch09-lin-vs-smooth", w = 4.48, h = 2.24)
 
 # -------- モデルを当てて出力を読む
 f_main <- f0 ~ cond_o + s(time, k = 10) +
@@ -90,7 +90,7 @@ st1 <- summary(m_ar)$s.table
 # -------- 差分曲線と、差のある区間
 g <- draw(m_ar, select = c("s(time)", "s(time):cond_oB"),
           ci_level = 0.95)
-save_fig(g, "ch09-gratia-draw", w = 5.6, h = 2.6)
+save_fig(g, "ch09-gratia-draw", w = 4.48, h = 2.08)
 seed_keep <- function(seed, expr) {
   old <- .Random.seed; on.exit(assign(".Random.seed", old, globalenv()))
   set.seed(seed); expr
@@ -144,6 +144,9 @@ b_ar$truth <- cur(truth$peak_B, truth$height_B) -
   cur(truth$peak_A, truth$height_A)
 b_noar$truth <- b_ar$truth
 cross <- tt0[which(b_ar$truth > 0)[1]]
+# このデータの12名の山の位置のずれ（sim_f0_traj() と同じ種・順序で引く）
+pk_shift <- seed_keep(2024, { rnorm(12, 0, truth$sd_speaker)
+  mean(rnorm(12, 0, truth$sd_peak)) })
 bb <- bind_rows(`AR(1) なし` = b_noar, `AR(1) あり` = b_ar,
                 .id = "model") |>
   mutate(model = factor(model, c("AR(1) なし", "AR(1) あり")))
@@ -154,8 +157,8 @@ p <- ggplot(bb, aes(time)) +
   geom_line(aes(y = truth), linetype = "dashed", linewidth = 0.7) +
   geom_line(aes(y = est), linewidth = 0.9) +
   facet_wrap(~ model, ncol = 1) +
-  labs(x = "正規化時間", y = "B − A の差（Hz）")
-save_fig(p, "ch09-difference", w = 5.4, h = 4.2)
+  labs(x = "正規化時間（0〜1）", y = "B − A の差（Hz）")
+save_fig(p, "ch09-difference", w = 4.48, h = 3.48)
 
 # -------- よくある誤り：自己相関を無視した「有意な区間」
 relabel <- function(d) {
@@ -238,6 +241,9 @@ sev1 <- se_vw(m_v1, c("s(time,subj)", "s(trial_id)"))
 # -------- 実測データについて
 
 # -------- 報告の書き方
+stopifnot(identical(as.numeric(w_all$ar_sim$sign), c(-1, 1)))
+span_txt <- function(i, sep) paste(formatC(unlist(
+  w_all$ar_sim[i, c("from", "to")]), 2, format = "f"), collapse = sep)
 
 # -------- まとめ
 

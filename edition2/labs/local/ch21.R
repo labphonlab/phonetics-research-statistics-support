@@ -48,10 +48,11 @@ est2 <- targets::tar_read(est, store = store)
 # -------- 固定した版と、最新の版
 
 # -------- 何を報告するか
-report_lmer <- function(m, data, spk = "speaker", item = "word") {
+report_lmer <- function(m, spk = "speaker", item = "word") {
+  mf <- model.frame(m)        # 当てはめに使われた行
   list(formula = deparse1(formula(m)), n_obs = nobs(m),
-       n_speaker = nlevels(droplevels(data[[spk]])),
-       n_item = nlevels(droplevels(data[[item]])),
+       n_speaker = n_distinct(mf[[spk]]),
+       n_item = n_distinct(mf[[item]]),
        method = if (isREML(m)) "REML" else "ML",
        singular = isSingular(m),
        lme4 = as.character(packageVersion("lme4")),
@@ -61,7 +62,7 @@ report_lmer <- function(m, data, spk = "speaker", item = "word") {
 vot <- sim_vot()
 m1 <- lmer(VOT ~ condition + (1 + condition | speaker) + (1 | word),
            data = vot)
-rep1 <- report_lmer(m1, vot)
+rep1 <- report_lmer(m1)
 str(rep1[names(rep1) != "formula"])
 cat(strwrap(rep1$formula, 60), sep = "\n")
 
@@ -103,6 +104,15 @@ sens <- rbind(slope = get1(m1), intercept_only = get1(m_int))
 round(sens, 2)
 
 # -------- 報告の書き方
+fe1 <- coef(summary(m1))["conditionvoiceless", ]
+ci1 <- fe1[["Estimate"]] +
+  c(-1, 1) * qt(0.975, fe1[["df"]]) * fe1[["Std. Error"]]
+sd_r <- tapply(resid(m1), model.frame(m1)$condition, sd)
+m_disp <- glmmTMB::glmmTMB(formula(m1), dispformula = ~ condition,
+                           data = vot, REML = TRUE)
+fe_d <- summary(m_disp)$coefficients$cond["conditionvoiceless", ]
+
+# -------- 通し例：一つの VOT 分析をたどり直す
 
 # -------- まとめ
 

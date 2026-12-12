@@ -85,11 +85,12 @@ p <- ggplot(long, aes(tokens, value, linetype = model,
   scale_x_log10() + scale_y_log10() +
   scale_shape_manual(values = c(16, 1), name = NULL) +
   scale_linetype_manual(values = c("solid", "dashed"), name = NULL) +
-  guides(linetype = guide_legend(nrow = 2),
-         shape = guide_legend(nrow = 2)) +
+  guides(linetype = guide_legend(nrow = 1),
+         shape = guide_legend(nrow = 1)) +
+  theme(legend.box = "vertical", legend.spacing.y = unit(0, "pt")) +
   labs(x = "トークン総数（対数軸）",
-       y = "条件の差の標準誤差（ms、対数軸）")
-save_fig(p, "ch19-se-scaling", w = 5.4, h = 3.6)
+       y = "条件の差の標準誤差\n（ms、対数軸）")
+save_fig(p, "ch19-se-scaling", w = 4.2, h = 2.8)
 keep("ch19.m_lo", 10, 0)
 keep("ch19.m_hi", 320, 0)
 keep("ch19.se_m_lo", grid$se_mixed[1], 2)
@@ -130,11 +131,24 @@ y <- corp$VOT; g <- corp$cond > 0
 est_tok <- replicate(500, { i <- sample.int(length(y), replace = TRUE)
                             mean(y[i][g[i]]) - mean(y[i][!g[i]]) })
 est_spk <- replicate(5000, mean(sample(spk_diff$diff, replace = TRUE)))
+# 1行目と同じ推定量（全トークンの平均の差）を、話者単位で再標本化する
+tot <- corp |> group_by(speaker) |>
+  summarise(s1 = sum(VOT[cond > 0]), n1 = sum(cond > 0),
+            s0 = sum(VOT[cond < 0]), n0 = sum(cond < 0))
+est_pool <- replicate(5000, {
+  i <- sample(nrow(tot), replace = TRUE)
+  sum(tot$s1[i]) / sum(tot$n1[i]) - sum(tot$s0[i]) / sum(tot$n0[i]) })
 q <- c(.025, .975)
-rbind(token_boot = c(se = sd(est_tok), quantile(est_tok, q)),
-      speaker_boot = c(se = sd(est_spk), quantile(est_spk, q)))
+sm_b <- function(b) c(se = sd(b), quantile(b, q))
+rbind(pooled_by_token = sm_b(est_tok),
+      pooled_by_speaker = sm_b(est_pool),
+      equal_by_speaker = sm_b(est_spk))
+keep("ch19.pooled", mean(y[g]) - mean(y[!g]), 2)
 keep("ch19.se_boot_tok", sd(est_tok), 2)
+keep("ch19.se_boot_pool", sd(est_pool), 2)
+keep("ch19.equal", mean(spk_diff$diff), 2)
 keep("ch19.se_boot_spk", sd(est_spk), 2)
+keep("ch19.est_m", get(m_slp)[["Estimate"]], 2)
 keep("ch19.se_slp2", get(m_slp)[["Std. Error"]], 2)
 
 # == 新しい話者に当てはまるか：話者を分けた交差検証 ==
@@ -192,7 +206,7 @@ p <- ggplot(sub, aes(factor(n_spk), est)) +
              position = position_jitter(width = 0.12, height = 0)) +
   stat_summary(fun = mean, geom = "point", shape = 18, size = 3.5) +
   labs(x = "使った話者の数", y = "条件の差の推定値（ms）")
-save_fig(p, "ch19-subsample", w = 4.8, h = 3.2)
+save_fig(p, "ch19-subsample", w = 3.92, h = 2.61)
 keep("ch19.sub_min", min(sub$est[sub$prop == 0.1]), 1)
 keep("ch19.sub_max", max(sub$est[sub$prop == 0.1]), 1)
 keep("ch19.sub_sd10", sub_sum$sd_est[1], 2)
@@ -278,8 +292,11 @@ lat <- tibble(speaker = factor(sp),
               type = factor(wh, labels = c("yn", "wh")),
               time = pmin(t_true, 1000),
               event = as.integer(t_true <= 1000), t_true = t_true)
-c(n = nrow(lat), censored_pct = round(100 * (1 - mean(lat$event)), 1))
+c(n = nrow(lat), table(lat$type),
+  censored_pct = round(100 * (1 - mean(lat$event)), 1))
 keep("ch19.n_lat", nrow(lat), 0)
+keep("ch19.n_yn", sum(lat$type == "yn"), 0)
+keep("ch19.n_wh", sum(lat$type == "wh"), 0)
 keep("ch19.cens_pct", 100 * (1 - mean(lat$event)), 0)
 
 # --- チャンク: km ---
@@ -296,10 +313,12 @@ p <- ggplot(km_df, aes(t, 1 - s, linetype = type)) +
                         breaks = c("yn", "wh"),
                         labels = c("yes/no", "wh")) +
   labs(x = "質問の終わりからの時間（ms）", y = "返答が始まった割合")
-save_fig(p, "ch19-km", w = 4.8, h = 3.2)
+save_fig(p, "ch19-km", w = 3.92, h = 2.61)
 
 # --- チャンク: km-med ---
 med <- summary(km)$table[, "median"]
+sum(lat$type == "yn")
+sum(lat$type == "wh")
 keep("ch19.med_yn", med[[1]], 0)
 keep("ch19.med_wh", med[[2]], 0)
 
@@ -361,6 +380,8 @@ c(as_observed = unname(naive_diff), drop_censored = unname(drop_diff),
 keep("ch19.true_diff", true_diff, 0)
 keep("ch19.naive_diff", naive_diff, 0)
 keep("ch19.drop_diff", drop_diff, 0)
+keep("ch19.naive_diff2", naive_diff, 0)
+keep("ch19.drop_diff2", drop_diff, 0)
 
 # == 実測データで確かめる（Lab B） ==
 
@@ -393,6 +414,7 @@ keep("ch19.r_lo", ci90[1], 2)
 keep("ch19.r_hi", ci90[2], 2)
 keep("ch19.r_d", fe[["Estimate"]] / sd_res_hat, 2)
 keep("ch19.r_sdslope", sd_slope_hat, 1)
+keep("ch19.r_equal", mean(spk_diff$diff), 2)
 keep("ch19.r_seboot", sd(est_spk), 2)
 keep("ch19.r_cvlo", min(cv_spk$beta), 2)
 keep("ch19.r_cvhi", max(cv_spk$beta), 2)
@@ -404,6 +426,7 @@ keep("ch19.e_lo", ci90[1], 2)
 keep("ch19.e_hi", ci90[2], 2)
 keep("ch19.e_d", fe[["Estimate"]] / sd_res_hat, 2)
 keep("ch19.e_sd", sd_slope_hat, 1)
+keep("ch19.e_equal", mean(spk_diff$diff), 2)
 keep("ch19.e_seboot", sd(est_spk), 2)
 
 # == まとめ ==

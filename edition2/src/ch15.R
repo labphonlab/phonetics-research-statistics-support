@@ -86,9 +86,9 @@ one_fit <- function(n_spk, n_item, effect, design,
 power_cell <- function(cell, nsim = 100) {
   set.seed(cell$seed)
   r <- t(replicate(nsim, do.call(one_fit, cell$args)))
-  c(power = mean(r[, "p"] < 0.05, na.rm = TRUE),
-    sing = mean(r[, "sing"]), warn = mean(r[, "warn"]),
-    n_ok = sum(!is.na(r[, "p"])))
+  c(power = mean(r[, "p"] < 0.05, na.rm = TRUE),   # エラーの反復は除く
+    colMeans(r[, c("sing", "warn")], na.rm = TRUE),
+    n_ok = sum(!is.na(r[, "p"])))                   # 有効な反復数
 }
 
 # --- チャンク: grid ---
@@ -109,7 +109,7 @@ res_grid <- cached("grid", {
     data.frame(design = cells[[i]]$design, n_spk = cells[[i]]$n_spk,
                n_item = cells[[i]]$n_item, t(out[[i]]))))
 })
-res_grid$mcse <- sqrt(res_grid$power * (1 - res_grid$power) / 100)
+res_grid$mcse <- with(res_grid, sqrt(power * (1 - power) / n_ok))
 g <- res_grid[, c("design", "n_spk", "n_item", "power", "mcse", "sing")]
 g[4:6] <- round(g[4:6], 2)
 g
@@ -124,6 +124,7 @@ keep("ch15.A_k10", gp("A", 20, 10), 2)
 keep("ch15.A_k40", gp("A", 20, 40), 2)
 keep("ch15.B_20_20", gp("B", 20, 20), 2)
 keep("ch15.A_20_20", gp("A", 20, 20), 2)
+keep("ch15.B_same_n", gp("B", 20, 10), 2)
 keep("ch15.B_s10", gp("B", 10, 20), 2)
 keep("ch15.B_s40", gp("B", 40, 20), 2)
 keep("ch15.B_k10", gp("B", 20, 10), 2)
@@ -164,18 +165,28 @@ keep("ch15.mcse200", sqrt(0.05 * 0.95 / 200) * 100, 1)
 # --- チャンク: simr ---
 set.seed(15)
 pilot <- gen_mm(10, 10, 3, "B")
-m_pilot <- lmer(y ~ cond + (1 | speaker) + (1 | item), data = pilot)
+m_pilot <- lmer(y ~ cond + (1 + cond | speaker) + (1 | item),
+                data = pilot)
 fixef(m_pilot)["cond"] <- 3               # 検出したい最小の効果に置く
 m_ext <- extend(m_pilot, along = "speaker", n = 20)
-ps <- cached("simr", powerSim(m_ext, test = fixed("cond", "t"),
-                              nsim = 100, progress = FALSE))
+ps <- cached("simr_slope", powerSim(m_ext, test = fixed("cond", "t"),
+                                    nsim = 100, progress = FALSE))
 ps
 
 # --- チャンク: simr-values ---
 ps_ci <- confint(ps)
+vp <- as.data.frame(VarCorr(m_pilot))
+sd_p <- function(g, v) vp$sdcor[vp$grp == g & vp$var1 %in% v &
+                                  is.na(vp$var2)]
 keep("ch15.simr_p", 100 * mean(ps$x / ps$n), 0)
 keep("ch15.simr_lo", 100 * ps_ci[1], 0)
 keep("ch15.simr_hi", 100 * ps_ci[2], 0)
+keep("ch15.simr_err", nrow(ps$errors), 0)
+keep("ch15.pil_s", sd_p("speaker", "(Intercept)"), 1)
+keep("ch15.pil_sl", sd_p("speaker", "cond"), 1)
+keep("ch15.pil_i", sd_p("item", "(Intercept)"), 1)
+keep("ch15.pil_r", sigma(m_pilot), 1)
+keep("ch15.B_20_10", 100 * gp("B", 20, 10), 0)
 
 # == 話者・項目・反復：設計効果との関係 ==
 
@@ -202,7 +213,7 @@ p <- ggplot(dd, aes(m, power, linetype = type)) + geom_line() +
   scale_x_log10() + ylim(0, 1) +
   scale_linetype_manual(values = BOOK_LTY[1:2], name = NULL) +
   labs(x = "1話者・1条件あたりの反復数（対数軸）", y = "検定力")
-save_fig(p, "ch15-reps", w = 5, h = 3.2)
+save_fig(p, "ch15-reps", w = 3.92, h = 2.51)
 keep("ch15.w5", pow_within(20, 5, 3), 2)
 keep("ch15.w80", pow_within(20, 80, 3), 2)
 keep("ch15.winf", pow_within(20, 1e6, 3), 2)

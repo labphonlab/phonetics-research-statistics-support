@@ -69,6 +69,26 @@ marg <- sapply(c(0.5, 1, 2, 3),
 round(rbind(sd = c(0.5, 1, 2, 3), cond = cond, marginal = marg), 3)
 keep("ch08.marg3", marg[4], 2)
 keep("ch08.cond1", cond, 2)
+
+# --- チャンク: newgroup ---
+S <- VarCorr(m)$listener; v_w <- VarCorr(m)$word[1, 1]
+new_p <- function(x) {            # x：雑音なし = 0、あり = 1
+  z <- c(1, x); s <- sqrt(drop(z %*% S %*% z) + v_w)
+  integrate(function(e) plogis(sum(fixef(m) * z) + e) * dnorm(e, 0, s),
+            -Inf, Inf)$value
+}
+c(clean = new_p(0), noisy = new_p(1))
+
+# --- チャンク: newgroup-values ---
+ob <- suppressWarnings(avg_predictions(m, by = "noise"))
+ob <- ob$estimate[match(c("なし", "あり"), ob$noise)]
+nw <- c(new_p(0), new_p(1))
+keep("ch08.t1_0", p0, 2)
+keep("ch08.t1_1", p1, 2)
+keep("ch08.t2_0", ob[1], 2)
+keep("ch08.t2_1", ob[2], 2)
+keep("ch08.t3_0", nw[1], 2)
+keep("ch08.t3_1", nw[2], 2)
 keep("ch08.sd_lis2", sd_lis, 2)
 
 # --- チャンク: me ---
@@ -156,7 +176,7 @@ p <- ggplot(qq, aes(theory, obs)) +
   geom_abline(linetype = "dashed", colour = "grey40") +
   geom_point(size = 0.6) + facet_wrap(vars(model)) +
   labs(x = "一様分布の分位点", y = "スケール化残差")
-save_fig(p, "ch08-dharma-qq", w = 5.2, h = 2.8)
+save_fig(p, "ch08-dharma-qq", w = 4.2, h = 2.26)
 keep_p("ch08.p_disp_pois", dsp_p$p.value)
 keep_p("ch08.p_disp_nb", dsp_n$p.value)
 keep("ch08.se_pois", sep, 3)
@@ -217,11 +237,16 @@ p <- ggplot(bind_rows(long, base),
   scale_linetype_manual(values = c("solid", "dashed", "dotted", "dotdash"),
                         name = NULL) +
   labs(x = "助詞の F0 の下がり（半音）", y = "予測確率")
-save_fig(p, "ch08-accent", w = 5.0, h = 3.2)
+p <- p + guides(linetype = guide_legend(nrow = 2))
+save_fig(p, "ch08-accent", w = 3.92, h = 2.51)
 keep("ch08.acc_w", 100 * acc_w, 0)
 keep("ch08.acc_p", 100 * acc_p, 0)
 keep("ch08.conf_w", 100 * conf_w, 0)
 keep("ch08.conf_p", 100 * conf_p, 0)
+keep("ch08.rep_accw", 100 * acc_w, 0)
+keep("ch08.rep_accp", 100 * acc_p, 0)
+keep("ch08.rep_accw_en", 100 * acc_w, 0)
+keep("ch08.rep_accp_en", 100 * acc_p, 0)
 
 # == 二山に分かれる連続量：二部モデルと単一モデル ==
 
@@ -238,7 +263,8 @@ sim_prevoice <- function(seed = 87, n_spk = 16, n_word = 20) {
   d$pre_dur <- NA_real_
   k <- d$uses == 1
   d$pre_dur[k] <- rlnorm(sum(k), log(60) + v[d$speaker[k]], 0.3)
-  d$VOT <- if_else(d$uses == 1, -d$pre_dur, rnorm(nrow(d), 15, 6))
+  other <- rgamma(nrow(d), shape = 6.25, rate = 6.25 / 15)  # 正の値のみ
+  d$VOT <- if_else(d$uses == 1, -d$pre_dur, other)
   d
 }
 dp <- sim_prevoice()
@@ -253,8 +279,13 @@ c(A_logodds = fixef(mA)[[2]], B_log = fixef(mB)[[2]],
 
 # --- チャンク: prevoice-values ---
 tA <- coef(summary(mA))[2, ]; tB <- coef(summary(mB))[2, ]; tC <- coef(summary(mC))[2, ]
-pr_rate <- tapply(dp$uses, dp$cond, mean)
-gap <- mean(dp$VOT[dp$uses == 0]) - mean(dp$VOT[dp$uses == 1])
+stopifnot(all((dp$VOT < 0) == (dp$uses == 1)))   # 符号とラベルの一致
+cmp <- dp |> group_by(cond) |>
+  summarise(p = mean(uses), pre = mean(VOT[uses == 1]),
+            oth = mean(VOT[uses == 0]), all = mean(VOT))
+pr_rate <- setNames(cmp$p, cmp$cond)
+ciA <- exp(confint(mA, parm = "cond速い", method = "Wald"))
+ciB <- exp(confint(mB, parm = "cond速い", method = "Wald"))
 res_c <- simulateResiduals(mC, n = 250, seed = 3)
 pu_c <- testUniformity(res_c, plot = FALSE)$p.value
 keep("ch08.mA", tA[1], 2)
@@ -264,12 +295,20 @@ keep("ch08.pr_n", 100 * pr_rate[["通常"]], 0)
 keep("ch08.pr_f", 100 * pr_rate[["速い"]], 0)
 keep("ch08.mB", tB[1], 2)
 keep("ch08.mB_r", exp(tB[1]), 2)
+keep("ch08.mB_lo", ciB[1], 2)
+keep("ch08.mB_hi", ciB[2], 2)
 keep_p("ch08.mB_p", tB[5])
 keep("ch08.mC", tC[1], 1)
 keep_p("ch08.mC_p", tC[5])
-keep("ch08.d_rate", 100 * (pr_rate[["速い"]] - pr_rate[["通常"]]), 0)
-keep("ch08.gap", gap, 0)
-keep("ch08.d_prod", -(pr_rate[["速い"]] - pr_rate[["通常"]]) * gap * -1, 0)
+keep("ch08.d_p_n", cmp$p[1], 3)
+keep("ch08.d_pre_n", cmp$pre[1], 1)
+keep("ch08.d_oth_n", cmp$oth[1], 1)
+keep("ch08.d_all_n", cmp$all[1], 1)
+keep("ch08.d_p_f", cmp$p[2], 3)
+keep("ch08.d_pre_f", cmp$pre[2], 1)
+keep("ch08.d_oth_f", cmp$oth[2], 1)
+keep("ch08.d_all_f", cmp$all[2], 1)
+keep("ch08.d_diff", cmp$all[2] - cmp$all[1], 1)
 keep_p("ch08.pu_c", pu_c)
 
 # == 実測データで確かめる（Lab B） ==
@@ -299,6 +338,7 @@ if (sing) "TRUE" else "FALSE"
 keep("ch08.h_or", exp(ch["z_f0", 1]), 1)
 keep("ch08.h_p_lo", 100 * pph$estimate[1], 0)
 keep("ch08.h_p_hi", 100 * pph$estimate[2], 0)
+keep("ch08.h_nspk", length(unique(h$speaker)), 0)
 keep_p("ch08.h_pu", pu_h)
 
 # == 報告の書き方 ==
@@ -314,6 +354,24 @@ keep("ch08.rep_se_en", cf["noiseあり", 2], 2)
 keep_p("ch08.rep_p_en", cf["noiseあり", 4])
 keep("ch08.rep_p0_en", p0, 2)
 keep("ch08.rep_p1_en", p1, 2)
+keep("ch08.rep2_or", exp(tA[1]), 2)
+keep("ch08.rep2_orlo", ciA[1], 2)
+keep("ch08.rep2_orhi", ciA[2], 2)
+keep("ch08.rep2_r", exp(tB[1]), 2)
+keep("ch08.rep2_rlo", ciB[1], 2)
+keep("ch08.rep2_rhi", ciB[2], 2)
+keep("ch08.rep2_d", cmp$all[2] - cmp$all[1], 1)
+keep("ch08.rep2_f", cmp$all[2], 1)
+keep("ch08.rep2_n", cmp$all[1], 1)
+keep("ch08.rep2_or_en", exp(tA[1]), 2)
+keep("ch08.rep2_orlo_en", ciA[1], 2)
+keep("ch08.rep2_orhi_en", ciA[2], 2)
+keep("ch08.rep2_r_en", exp(tB[1]), 2)
+keep("ch08.rep2_rlo_en", ciB[1], 2)
+keep("ch08.rep2_rhi_en", ciB[2], 2)
+keep("ch08.rep2_d_en", cmp$all[2] - cmp$all[1], 1)
+keep("ch08.rep2_f_en", cmp$all[2], 1)
+keep("ch08.rep2_n_en", cmp$all[1], 1)
 
 # == まとめ ==
 

@@ -34,6 +34,10 @@ anova(m_je)
 cf <- coef(summary(m_je)); tv <- cf["lang英語", "t value"]
 fv <- anova(m_je)[["F value"]][1]
 tw <- t.test(VOT ~ lang, data = je)
+# 報告例の HC3：同じ je のモデルに当てる
+hc_je <- lmtest::coeftest(m_je, vcov = sandwich::vcovHC(m_je, type = "HC3"))
+ci_hc_je <- hc_je["lang英語", 1] +
+  c(-1, 1) * qt(.975, df.residual(m_je)) * hc_je["lang英語", 2]
 m3 <- lm(VOT ~ lang, data = d)
 coef(summary(m3))
 anova(m3)
@@ -50,7 +54,7 @@ p <- ggplot(je, aes(rate, VOT, shape = lang, linetype = lang)) +
   scale_shape_manual(values = BOOK_SHAPES, name = "母語") +
   scale_linetype_manual(values = BOOK_LTY, name = "母語") +
   labs(x = "話速（音節/秒）", y = "話者の平均 VOT（ms）")
-save_fig(p, "ch05-interaction", w = 4.8, h = 3.2)
+save_fig(p, "ch05-interaction", w = 3.64, h = 2.43)
 
 # -------- 診断：残差を見る
 dd <- tibble(fitted = fitted(m3), resid = resid(m3), lang = d$lang)
@@ -61,7 +65,7 @@ p1 <- ggplot(dd, aes(fitted, resid, shape = lang)) +
 p2 <- ggplot(dd, aes(sample = resid)) + stat_qq(size = 1.2) + stat_qq_line() +
   labs(x = "理論分位点", y = "残差の分位点（ms）")
 p <- p1 + p2 + plot_layout(widths = c(1.15, 1))
-save_fig(p, "ch05-diag", w = 6.2, h = 3.0)
+save_fig(p, "ch05-diag", w = 4.76, h = 2.3)
 rs <- tapply(dd$resid, dd$lang, sd)
 
 # -------- 前提が崩れたときの代替
@@ -75,24 +79,25 @@ boot <- replicate(2000, {
   b <- dc |> group_by(lang) |> slice_sample(prop = 1, replace = TRUE)
   diff(tapply(b$VOT, b$lang, mean))
 })
-perm <- replicate(2000, {
-  g <- sample(dc$lang); diff(tapply(dc$VOT, g, mean))
+perm <- replicate(2000, {   # ラベルを並べ替え、Welch の t を計算する
+  g <- sample(dc$lang); t.test(dc$VOT ~ g)$statistic
 })
-obs <- diff(tapply(dc$VOT, dc$lang, mean))
-c(boot_lo = quantile(boot, .025), boot_hi = quantile(boot, .975),
-  perm_p = (sum(abs(perm) >= abs(obs)) + 1) / 2001)
+t_obs <- t.test(VOT ~ lang, data = dc)$statistic
+round(quantile(boot, c(.025, .975)), 1)
+format.pval((sum(abs(perm) >= abs(t_obs)) + 1) / 2001, eps = 0.001)
 wc <- t.test(VOT ~ lang, data = dc)
 ci_lm <- confint(m_c)["lang英語", ]
 ci_welch <- -rev(wc$conf.int)
 ci_hc <- hc3["lang英語", 1] + c(-1, 1) * qt(.975, df.residual(m_c)) * hc3["lang英語", 2]
 ci_rb <- rb["lang英語", 1] + c(-1, 1) * qt(.975, df.residual(m_c)) * rb["lang英語", 2]
 ci_boot <- unname(quantile(boot, c(.025, .975)))
+obs <- diff(tapply(dc$VOT, dc$lang, mean))
 res <- tibble(
   method = c("lm（等分散）", "Welch", "HC3 標準誤差", "頑健回帰 rlm", "ブートストラップ"),
   est = c(coef(m_c)[2], diff(wc$estimate), hc3["lang英語", 1], rb["lang英語", 1], obs),
   lo = c(ci_lm[1], ci_welch[1], ci_hc[1], ci_rb[1], ci_boot[1]),
   hi = c(ci_lm[2], ci_welch[2], ci_hc[2], ci_rb[2], ci_boot[2]))
-pp <- (sum(abs(perm) >= abs(obs)) + 1) / 2001
+pp <- (sum(abs(perm) >= abs(t_obs)) + 1) / 2001
 
 # -------- 変換：差を「比」として読む
 set.seed(12)

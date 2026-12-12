@@ -20,7 +20,8 @@ p <- ggplot(sampling, aes(mean)) +
   geom_vline(xintercept = mu, linetype = "dashed") +
   facet_wrap(~ paste0("n = ", n), ncol = 1) +
   labs(x = "標本平均 VOT（ms）", y = "標本の数")
-save_fig(p, "ch04-sampling-dist", w = 4.6, h = 4.2)
+p <- p + theme(plot.margin = margin(5.5, 10, 5.5, 5.5))
+save_fig(p, "ch04-sampling-dist", w = 3.64, h = 3.32)
 
 # -------- 信頼区間と被覆率
 set.seed(11)
@@ -53,7 +54,7 @@ p <- ggplot(ints, aes(y = i, colour = hit)) +
   scale_linetype_manual(values = c("solid", "dotted"), guide = "none") +
   scale_shape_manual(values = c(16, 1), guide = "none") +
   labs(x = "平均 VOT と95%信頼区間（ms）", y = "標本の番号")
-save_fig(p, "ch04-ci-coverage", w = 4.8, h = 4.2)
+save_fig(p, "ch04-ci-coverage", w = 3.64, h = 3.19)
 
 # -------- 分布が歪んでいるとき
 cover_ln <- function(n, sdlog = 0.8, reps = 2000) {
@@ -88,7 +89,7 @@ p <- ggplot(ps, aes(p)) +
   geom_vline(xintercept = 0.05, linetype = "dashed") +
   facet_wrap(vars(lab), ncol = 1) +
   labs(x = "p 値", y = "標本の数")
-save_fig(p, "ch04-pvalue-dist", w = 4.6, h = 3.8)
+save_fig(p, "ch04-pvalue-dist", w = 3.64, h = 3.01)
 
 # -------- 「有意差なし」は「差なし」ではない
 set.seed(21)
@@ -112,7 +113,7 @@ p <- ggplot(dists, aes(x)) +
   geom_histogram(bins = 30, fill = "grey60", colour = "white") +
   facet_wrap(~ dist, scales = "free", ncol = 2) +
   labs(x = "値", y = "度数")
-save_fig(p, "ch04-distributions", w = 5.4, h = 3.8)
+save_fig(p, "ch04-distributions", w = 4.2, h = 2.96)
 dsum <- dists |> group_by(dist) |> summarise(m = mean(x), v = var(x))
 
 # -------- よくある誤り：疑似反復
@@ -144,8 +145,9 @@ p <- ggplot(long, aes(icc, fpr, linetype = method, shape = method)) +
   geom_line() + geom_point(size = 2) +
   scale_linetype_manual(values = BOOK_LTY, name = NULL) +
   scale_shape_manual(values = BOOK_SHAPES, name = NULL) +
-  labs(x = "話者内相関（ICC）", y = "有意になった割合（偽陽性率）")
-save_fig(p, "ch04-pseudorep", w = 5, h = 3.4)
+  labs(x = "話者内相関（ICC）", y = "有意になった割合\n（偽陽性率）")
+p <- p + guides(linetype = guide_legend(nrow = 2, byrow = TRUE), shape = guide_legend(nrow = 2, byrow = TRUE))
+save_fig(p, "ch04-pseudorep", w = 3.92, h = 2.67)
 f_tok <- long |> filter(str_detect(method, "^\\(a")) |> pull(fpr)
 f_spk <- long |> filter(str_detect(method, "^\\(b")) |> pull(fpr)
 f_lmm <- long |> filter(str_detect(method, "^\\(c")) |> pull(fpr)

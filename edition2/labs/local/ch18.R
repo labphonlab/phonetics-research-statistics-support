@@ -53,6 +53,13 @@ acc <- expand.grid(method = meths, feat = c("raw", "z"),
          mean = map_dbl(a, mean), sd = map_dbl(a, sd))
 acc[, c("method", "feat", "mean", "sd")]
 g <- function(m, f) acc[acc$method == m & acc$feat == f, ]
+pb2 <- filter(pb, repetition == 2)     # 学習と評価は2回目だけ
+pb_cal <- pb |> group_by(speaker) |>   # 平均と SD は1回目から
+  mutate(across(c(f1, f2), ~ (.x - mean(.x[repetition == 1])) /
+                  sd(.x[repetition == 1]), .names = "{.col}_c")) |>
+  ungroup() |> filter(repetition == 2)
+cal <- c(batch = mean(cv_acc(pb2, "lda", f_z)),
+         calibration = mean(cv_acc(pb_cal, "lda", c("f1_c", "f2_c"))))
 fold <- spk_folds(pb$speaker, 5, 1)
 pred <- factor(rep(NA, nrow(pb)), levels(pb$vowel))
 for (i in 1:5) pred[fold == i] <- fit_pred("lda", pb[fold != i, ],
@@ -118,7 +125,7 @@ p <- ggplot(dm, aes(d1, d2, label = vowel)) +
   geom_point(shape = 1, size = 2.5) +
   geom_text(nudge_y = 0.08, family = .book_font, size = 3.5) +
   labs(x = "第1次元", y = "第2次元") + coord_equal()
-save_fig(p, "ch18-mds", w = 3.8, h = 3.2)
+save_fig(p, "ch18-mds", w = 3.08, h = 2.59)
 
 # -------- 前処理の適否は問いで変わる
 h <- load_h95() |> filter(group %in% c("男性", "女性")) |>

@@ -47,8 +47,10 @@ real_eff <- truth$b_voiceless + mean(rnorm(10, 0, 10))
 ci_lmm <- fe[["Estimate"]] +
   c(-1, 1) * qt(.975, fe[["df"]]) * fe[["Std. Error"]]
 est <- tibble(
-  推定対象 = c("発話の平均の差", "話者の平均の差",
-               "話者の平均の差（混合効果）", "新しい話者の差"),
+  推定対象 = c("発話の平均の差\n（発話を等重み）",
+               "話者の平均の差\n（話者を等重み）",
+               "平均の差\n（混合効果モデル）",
+               "新しい話者1人の差\n（個人差の分布）"),
   推定値 = c(tok[["Estimate"]], unname(tt$estimate), fe[["Estimate"]],
              fe[["Estimate"]]),
   下 = c(tok[["Estimate"]] - 1.96 * tok[["Std. Error"]], tt$conf.int[1],
@@ -64,7 +66,7 @@ p <- ggplot(est, aes(推定値, 推定対象, shape = 区間)) +
   geom_linerange(aes(xmin = 下, xmax = 上)) +
   geom_point(size = 2.4) + scale_shape_manual(values = c(16, 1)) +
   labs(x = "無声 − 有声の VOT の差（ms）", y = NULL, shape = NULL)
-save_fig(p, "ch01-estimands", w = 5.4, h = 2.8)
+save_fig(p, "ch01-estimands", w = 4.2, h = 2.18)
 
 # -------- 係数が推定するものと、欲しいもの
 d <- vot |> mutate(gender = factor(gender, c("F", "M")))
@@ -121,7 +123,7 @@ ci_spk <- confint(m_spk, parm = "tense緊張", method = "Wald")
 vm <- h95 |> summarise(ld = mean(log_dur), .by = c(vowel, tense))
 t_vow <- t.test(ld ~ tense, data = vm)
 c(speaker_model = exp(fixef(m_spk)[["tense緊張"]]),
-  vowel_means = exp(-diff(t_vow$estimate)))
+  vowel_means = exp(diff(unname(t_vow$estimate))))
 ci_vow <- exp(-t_vow$conf.int)
 
 # -------- 報告の書き方

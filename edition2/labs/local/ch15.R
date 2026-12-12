@@ -69,9 +69,9 @@ one_fit <- function(n_spk, n_item, effect, design,
 power_cell <- function(cell, nsim = 100) {
   set.seed(cell$seed)
   r <- t(replicate(nsim, do.call(one_fit, cell$args)))
-  c(power = mean(r[, "p"] < 0.05, na.rm = TRUE),
-    sing = mean(r[, "sing"]), warn = mean(r[, "warn"]),
-    n_ok = sum(!is.na(r[, "p"])))
+  c(power = mean(r[, "p"] < 0.05, na.rm = TRUE),   # エラーの反復は除く
+    colMeans(r[, c("sing", "warn")], na.rm = TRUE),
+    n_ok = sum(!is.na(r[, "p"])))                   # 有効な反復数
 }
 cells <- list()
 add <- function(design, n_spk, n_item, seed)
@@ -90,7 +90,7 @@ res_grid <- cached("grid", {
     data.frame(design = cells[[i]]$design, n_spk = cells[[i]]$n_spk,
                n_item = cells[[i]]$n_item, t(out[[i]]))))
 })
-res_grid$mcse <- sqrt(res_grid$power * (1 - res_grid$power) / 100)
+res_grid$mcse <- with(res_grid, sqrt(power * (1 - power) / n_ok))
 g <- res_grid[, c("design", "n_spk", "n_item", "power", "mcse", "sing")]
 g[4:6] <- round(g[4:6], 2)
 g
@@ -121,13 +121,17 @@ rr <- function(eff, isl) res_isl[res_isl$effect == eff &
 # -------- 既存のモデルから `simr` で求める
 set.seed(15)
 pilot <- gen_mm(10, 10, 3, "B")
-m_pilot <- lmer(y ~ cond + (1 | speaker) + (1 | item), data = pilot)
+m_pilot <- lmer(y ~ cond + (1 + cond | speaker) + (1 | item),
+                data = pilot)
 fixef(m_pilot)["cond"] <- 3               # 検出したい最小の効果に置く
 m_ext <- extend(m_pilot, along = "speaker", n = 20)
-ps <- cached("simr", powerSim(m_ext, test = fixed("cond", "t"),
-                              nsim = 100, progress = FALSE))
+ps <- cached("simr_slope", powerSim(m_ext, test = fixed("cond", "t"),
+                                    nsim = 100, progress = FALSE))
 ps
 ps_ci <- confint(ps)
+vp <- as.data.frame(VarCorr(m_pilot))
+sd_p <- function(g, v) vp$sdcor[vp$grp == g & vp$var1 %in% v &
+                                  is.na(vp$var2)]
 
 # -------- 話者・項目・反復：設計効果との関係
 pow_t <- function(delta, se, df, alpha = 0.05) {
@@ -150,7 +154,7 @@ p <- ggplot(dd, aes(m, power, linetype = type)) + geom_line() +
   scale_x_log10() + ylim(0, 1) +
   scale_linetype_manual(values = BOOK_LTY[1:2], name = NULL) +
   labs(x = "1話者・1条件あたりの反復数（対数軸）", y = "検定力")
-save_fig(p, "ch15-reps", w = 5, h = 3.2)
+save_fig(p, "ch15-reps", w = 3.92, h = 2.51)
 
 # -------- 割り付けの設計：カウンターバランスとラテン方格
 cyc <- function(k) outer(0:(k - 1), 0:(k - 1), "+") %% k

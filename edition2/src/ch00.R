@@ -8,6 +8,8 @@ source("R/setup.R"); source("R/sim.R")
 Sys.setenv(LANGUAGE = "en")   # エラーメッセージを英語で固定する（環境で表示が変わらないように）
 
 # == 本章の問い ==
+keep("ch00.first_row", nrow(sim_vot()), 0)
+keep("ch00.first_col", ncol(sim_vot()), 0)
 
 # == 実習環境は三層で使い分ける ==
 

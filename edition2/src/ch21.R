@@ -63,10 +63,11 @@ keep("ch21.est2", est2, 3)
 # == 何を報告するか ==
 
 # --- チャンク: report-fn ---
-report_lmer <- function(m, data, spk = "speaker", item = "word") {
+report_lmer <- function(m, spk = "speaker", item = "word") {
+  mf <- model.frame(m)        # 当てはめに使われた行
   list(formula = deparse1(formula(m)), n_obs = nobs(m),
-       n_speaker = nlevels(droplevels(data[[spk]])),
-       n_item = nlevels(droplevels(data[[item]])),
+       n_speaker = n_distinct(mf[[spk]]),
+       n_item = n_distinct(mf[[item]]),
        method = if (isREML(m)) "REML" else "ML",
        singular = isSingular(m),
        lme4 = as.character(packageVersion("lme4")),
@@ -76,7 +77,7 @@ report_lmer <- function(m, data, spk = "speaker", item = "word") {
 vot <- sim_vot()
 m1 <- lmer(VOT ~ condition + (1 + condition | speaker) + (1 | word),
            data = vot)
-rep1 <- report_lmer(m1, vot)
+rep1 <- report_lmer(m1)
 str(rep1[names(rep1) != "formula"])
 cat(strwrap(rep1$formula, 60), sep = "\n")
 
@@ -135,6 +136,15 @@ keep("ch21.se_slope", sens[1, 2], 2)
 keep("ch21.se_int", sens[2, 2], 2)
 
 # == 報告の書き方 ==
+
+# --- チャンク: report-values ---
+fe1 <- coef(summary(m1))["conditionvoiceless", ]
+ci1 <- fe1[["Estimate"]] +
+  c(-1, 1) * qt(0.975, fe1[["df"]]) * fe1[["Std. Error"]]
+sd_r <- tapply(resid(m1), model.frame(m1)$condition, sd)
+m_disp <- glmmTMB::glmmTMB(formula(m1), dispformula = ~ condition,
+                           data = vot, REML = TRUE)
+fe_d <- summary(m_disp)$coefficients$cond["conditionvoiceless", ]
 keep("ch21.r_nspk", rep1$n_speaker, 0)
 keep("ch21.r_nitem", rep1$n_item, 0)
 keep("ch21.r_nobs", rep1$n_obs, 0)
@@ -145,7 +155,13 @@ rep1$R
 rep1$formula
 rep1$singular
 keep("ch21.r_b", sens[1, 1], 1)
+keep("ch21.r_lo", ci1[1], 1)
+keep("ch21.r_hi", ci1[2], 1)
 keep("ch21.r_se", sens[1, 2], 2)
+keep("ch21.r_sdv", sd_r[["voiced"]], 1)
+keep("ch21.r_sdl", sd_r[["voiceless"]], 1)
+keep("ch21.r_bdisp", fe_d[["Estimate"]], 1)
+keep("ch21.r_sedisp", fe_d[["Std. Error"]], 2)
 keep("ch21.e_nspk", rep1$n_speaker, 0)
 keep("ch21.e_nitem", rep1$n_item, 0)
 keep("ch21.e_nobs", rep1$n_obs, 0)
@@ -155,7 +171,15 @@ rep1$lmerTest
 rep1$R
 rep1$formula
 keep("ch21.e_b", sens[1, 1], 1)
+keep("ch21.e_lo", ci1[1], 1)
+keep("ch21.e_hi", ci1[2], 1)
 keep("ch21.e_se", sens[1, 2], 2)
+keep("ch21.e_sdv", sd_r[["voiced"]], 1)
+keep("ch21.e_sdl", sd_r[["voiceless"]], 1)
+keep("ch21.e_bdisp", fe_d[["Estimate"]], 1)
+keep("ch21.e_sedisp", fe_d[["Std. Error"]], 2)
+
+# == 通し例：一つの VOT 分析をたどり直す ==
 
 # == まとめ ==
 

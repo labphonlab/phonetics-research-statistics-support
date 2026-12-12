@@ -74,6 +74,17 @@ keep("ch18.qda_z", 100 * g("qda", "z")$mean, 1)
 keep("ch18.mn_z", 100 * g("multinom", "z")$mean, 1)
 keep("ch18.chance2", 100 * chance, 0)
 
+# --- チャンク: calibration ---
+pb2 <- filter(pb, repetition == 2)     # 学習と評価は2回目だけ
+pb_cal <- pb |> group_by(speaker) |>   # 平均と SD は1回目から
+  mutate(across(c(f1, f2), ~ (.x - mean(.x[repetition == 1])) /
+                  sd(.x[repetition == 1]), .names = "{.col}_c")) |>
+  ungroup() |> filter(repetition == 2)
+cal <- c(batch = mean(cv_acc(pb2, "lda", f_z)),
+         calibration = mean(cv_acc(pb_cal, "lda", c("f1_c", "f2_c"))))
+keep("ch18.cal", 100 * cal[["calibration"]], 1)
+keep("ch18.batch2", 100 * cal[["batch"]], 1)
+
 # --- チャンク: confusion ---
 fold <- spk_folds(pb$speaker, 5, 1)
 pred <- factor(rep(NA, nrow(pb)), levels(pb$vowel))
@@ -165,7 +176,7 @@ p <- ggplot(dm, aes(d1, d2, label = vowel)) +
   geom_point(shape = 1, size = 2.5) +
   geom_text(nudge_y = 0.08, family = .book_font, size = 3.5) +
   labs(x = "第1次元", y = "第2次元") + coord_equal()
-save_fig(p, "ch18-mds", w = 3.8, h = 3.2)
+save_fig(p, "ch18-mds", w = 3.08, h = 2.59)
 
 # == 前処理の適否は問いで変わる ==
 
@@ -205,8 +216,10 @@ keep("ch18.sel_all2", 100 * run(FALSE), 1)
 # == 報告の書き方 ==
 keep("ch18.rep_acc", 100 * g("lda", "z")$mean, 1)
 keep("ch18.rep_chance", 100 * chance, 0)
+keep("ch18.rep_cal", 100 * cal[["calibration"]], 1)
 keep("ch18.rep_acc_en", 100 * g("lda", "z")$mean, 1)
 keep("ch18.rep_chance_en", 100 * chance, 0)
+keep("ch18.rep_cal_en", 100 * cal[["calibration"]], 1)
 
 # == まとめ ==
 

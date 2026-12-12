@@ -63,11 +63,12 @@ p <- ggplot(long, aes(tokens, value, linetype = model,
   scale_x_log10() + scale_y_log10() +
   scale_shape_manual(values = c(16, 1), name = NULL) +
   scale_linetype_manual(values = c("solid", "dashed"), name = NULL) +
-  guides(linetype = guide_legend(nrow = 2),
-         shape = guide_legend(nrow = 2)) +
+  guides(linetype = guide_legend(nrow = 1),
+         shape = guide_legend(nrow = 1)) +
+  theme(legend.box = "vertical", legend.spacing.y = unit(0, "pt")) +
   labs(x = "トークン総数（対数軸）",
-       y = "条件の差の標準誤差（ms、対数軸）")
-save_fig(p, "ch19-se-scaling", w = 5.4, h = 3.6)
+       y = "条件の差の標準誤差\n（ms、対数軸）")
+save_fig(p, "ch19-se-scaling", w = 4.2, h = 2.8)
 
 # -------- 効果量で大きさを判断する
 fe <- get(m_slp); vc <- as.data.frame(VarCorr(m_slp))
@@ -88,9 +89,18 @@ y <- corp$VOT; g <- corp$cond > 0
 est_tok <- replicate(500, { i <- sample.int(length(y), replace = TRUE)
                             mean(y[i][g[i]]) - mean(y[i][!g[i]]) })
 est_spk <- replicate(5000, mean(sample(spk_diff$diff, replace = TRUE)))
+# 1行目と同じ推定量（全トークンの平均の差）を、話者単位で再標本化する
+tot <- corp |> group_by(speaker) |>
+  summarise(s1 = sum(VOT[cond > 0]), n1 = sum(cond > 0),
+            s0 = sum(VOT[cond < 0]), n0 = sum(cond < 0))
+est_pool <- replicate(5000, {
+  i <- sample(nrow(tot), replace = TRUE)
+  sum(tot$s1[i]) / sum(tot$n1[i]) - sum(tot$s0[i]) / sum(tot$n0[i]) })
 q <- c(.025, .975)
-rbind(token_boot = c(se = sd(est_tok), quantile(est_tok, q)),
-      speaker_boot = c(se = sd(est_spk), quantile(est_spk, q)))
+sm_b <- function(b) c(se = sd(b), quantile(b, q))
+rbind(pooled_by_token = sm_b(est_tok),
+      pooled_by_speaker = sm_b(est_pool),
+      equal_by_speaker = sm_b(est_spk))
 
 # -------- 新しい話者に当てはまるか：話者を分けた交差検証
 set.seed(192)
@@ -135,7 +145,7 @@ p <- ggplot(sub, aes(factor(n_spk), est)) +
              position = position_jitter(width = 0.12, height = 0)) +
   stat_summary(fun = mean, geom = "point", shape = 18, size = 3.5) +
   labs(x = "使った話者の数", y = "条件の差の推定値（ms）")
-save_fig(p, "ch19-subsample", w = 4.8, h = 3.2)
+save_fig(p, "ch19-subsample", w = 3.92, h = 2.61)
 
 # -------- 計算のスケーリング
 big <- sim_corpus(seed = 1919, median_n = 400)
@@ -194,7 +204,8 @@ lat <- tibble(speaker = factor(sp),
               type = factor(wh, labels = c("yn", "wh")),
               time = pmin(t_true, 1000),
               event = as.integer(t_true <= 1000), t_true = t_true)
-c(n = nrow(lat), censored_pct = round(100 * (1 - mean(lat$event)), 1))
+c(n = nrow(lat), table(lat$type),
+  censored_pct = round(100 * (1 - mean(lat$event)), 1))
 km <- survfit(Surv(time, event) ~ type, data = lat)
 km
 km_df <- tibble(t = c(km$time), s = km$surv,
@@ -206,7 +217,7 @@ p <- ggplot(km_df, aes(t, 1 - s, linetype = type)) +
                         breaks = c("yn", "wh"),
                         labels = c("yes/no", "wh")) +
   labs(x = "質問の終わりからの時間（ms）", y = "返答が始まった割合")
-save_fig(p, "ch19-km", w = 4.8, h = 3.2)
+save_fig(p, "ch19-km", w = 3.92, h = 2.61)
 med <- summary(km)$table[, "median"]
 c0 <- coxph(Surv(time, event) ~ type, data = lat)
 c1 <- coxph(Surv(time, event) ~ type + cluster(speaker), data = lat)

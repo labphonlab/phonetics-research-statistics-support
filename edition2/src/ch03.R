@@ -46,7 +46,7 @@ p <- ggplot(vot, aes(condition, VOT)) +
   geom_jitter(width = 0.07, height = 0, size = 0.8, colour = "grey30") +
   scale_x_discrete(labels = c("有声", "無声")) +
   labs(x = "条件", y = "VOT（ms）")
-save_fig(p, "ch03-vot-dist", w = 4.2, h = 3.2)
+save_fig(p, "ch03-vot-dist", w = 3.36, h = 2.56)
 
 # == よくある誤り：歪度が0なら対称だと考える ==
 
@@ -87,7 +87,7 @@ p <- ggplot(tibble(v = x), aes(v)) +
                colour = "grey45") +
   geom_vline(xintercept = median(x), linetype = "dotted") +
   labs(x = "VOT（ms）", y = "密度")
-save_fig(p, "ch03-skew0", w = 4.6, h = 2.9)
+save_fig(p, "ch03-skew0", w = 3.64, h = 2.29)
 
 # == 話者正規化：何が消え、何が残るか ==
 
@@ -146,7 +146,7 @@ p <- ggplot(vm, aes(F2, F1, linetype = group, shape = group)) +
   scale_shape_manual(values = c(16, 1, 17), name = NULL) +
   facet_wrap(~scale, scales = "free") +
   labs(x = "F2", y = "F1")
-save_fig(p, "ch03-vowel-norm", w = 6.2, h = 3.2)
+save_fig(p, "ch03-vowel-norm", w = 5.32, h = 2.75)
 
 # == よくある誤り：正規化で「解剖学の差だけ」を除いたと考える ==
 
@@ -178,9 +178,17 @@ gap_n <- pbn2 |> filter(group != "子ども") |>
   summarise(n1 = mean(n1), .by = c(speaker, group, ipa)) |>
   summarise(F1 = wm(n1, group), .by = ipa) |>
   mutate(std = F1 / sd(pbn2$n1[pbn2$group != "子ども"]))
-c(lobanov = mean(abs(gap$F1)), nearey = mean(abs(gap_n$std)))
-keep("ch03.res_lob", mean(abs(gap$F1)), 2)
+c(lobanov = mean(abs(gap$F1)) / sd(pbn$f1z[pbn$group != "子ども"]),
+  nearey = mean(abs(gap_n$std)))
+
+# --- チャンク: nearey-values ---
+std_l <- gap$F1 / sd(pbn$f1z[pbn$group != "子ども"])
+i_lob <- std_l[gap$ipa == "i"]
+i_near <- gap_n$std[gap_n$ipa == "i"]
+keep("ch03.res_lob", mean(abs(std_l)), 2)
 keep("ch03.res_near", mean(abs(gap_n$std)), 2)
+keep("ch03.i_lob", i_lob, 2)
+keep("ch03.i_near", i_near, 2)
 
 # == 周波数の尺度 ==
 
@@ -232,7 +240,7 @@ dd <- bind_rows(tibble(v = h95$dur, s = "生の持続時間（ms）"),
 p <- ggplot(dd, aes(v)) +
   geom_histogram(bins = 30, fill = "grey75", colour = "grey35") +
   facet_wrap(~s, scales = "free") + labs(x = NULL, y = "件数")
-save_fig(p, "ch03-dur-log", w = 5.8, h = 2.8)
+save_fig(p, "ch03-dur-log", w = 4.48, h = 2.16)
 
 # == 時間の尺度：実時間と相対時間 ==
 
@@ -294,7 +302,7 @@ p <- ggplot(mc, aes(g, f0, linetype = cond)) + geom_line(linewidth = 0.6) +
   scale_linetype_manual(values = c("solid", "dashed"), name = "条件") +
   facet_wrap(~axis, scales = "free_x") +
   labs(x = "時間", y = "F0（Hz）")
-save_fig(p, "ch03-timenorm", w = 6, h = 2.9)
+save_fig(p, "ch03-timenorm", w = 5.04, h = 2.44)
 
 # == よくある誤り：時間正規化を無条件に行う ==
 

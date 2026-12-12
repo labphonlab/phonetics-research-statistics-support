@@ -87,10 +87,10 @@ p <- rh |> pivot_longer(c(`%V`, dC, varco, nPVI)) |>
     c("%V（%）", "ΔC（ms）", "varco（%）", "nPVI"))) |>
   ggplot(aes(value)) +
   geom_histogram(bins = 20, fill = "grey60", colour = "grey30",
-                 linewidth = 0.2) +
+                 linewidth = 0.47) +
   facet_wrap(~ name, scales = "free", nrow = 1) +
   labs(x = "指標の値", y = "発話数")
-save_fig(p, "ch11-rhythm-metrics", w = 5.8, h = 2.4)
+save_fig(p, "ch11-rhythm-metrics", w = 5.04, h = 2.09)
 
 # --- チャンク: rhythm-values ---
 rs <- rh |> pivot_longer(c(`%V`, dC, varco, nPVI)) |>
@@ -280,10 +280,16 @@ round(cor(sp[, 1:4]), 2)
 # --- チャンク: moments-values ---
 cm <- cor(sp[, 1:4]); gm <- sp |> group_by(fric) |>
   summarise(across(cog:kurt, mean))
+cm_s <- cor(sp[sp$fric == "s", 1:4])      # カテゴリ内の相関
+cm_sh <- cor(sp[sp$fric == "sh", 1:4])
 keep("ch11.cog_s", gm$cog[gm$fric == "s"], 0)
 keep("ch11.cog_sh", gm$cog[gm$fric == "sh"], 0)
 keep("ch11.cor_cog_skew", cm["cog", "skew"], 2)
 keep("ch11.cor_skew_kurt", cm["skew", "kurt"], 2)
+keep("ch11.cor_cs_s", cm_s["cog", "skew"], 2)
+keep("ch11.cor_cs_sh", cm_sh["cog", "skew"], 2)
+keep("ch11.cor_sk_s", cm_s["skew", "kurt"], 2)
+keep("ch11.cor_sk_sh", cm_sh["skew", "kurt"], 2)
 
 # == 関数データ解析 ==
 
@@ -309,6 +315,8 @@ round(t(sapply(c("PC1", "PC2", "PC3"), fit_pc)), 2)
 
 # --- チャンク: fpca-values ---
 cs <- t(sapply(c("PC1", "PC2", "PC3"), fit_pc))
+v1 <- as.data.frame(VarCorr(lmer(PC1 ~ condition + (1 | speaker), data = sc)))
+icc1 <- v1$vcov[1] / sum(v1$vcov)   # PC1 の得点の分散のうち話者間の割合
 keep("ch11.pc1_var", 100 * pc$varprop[1], 0)
 keep("ch11.pc2_var", 100 * pc$varprop[2], 0)
 keep("ch11.pc3_var", 100 * pc$varprop[3], 0)
@@ -328,7 +336,9 @@ p <- ggplot(pcs, aes(time)) +
   geom_line(aes(y = up), linetype = "dashed") +
   geom_line(aes(y = down), linetype = "dotted") +
   facet_wrap(~ pc) + labs(x = "正規化時間", y = "F0（Hz）")
-save_fig(p, "ch11-fpca", w = 5.4, h = 2.8)
+p <- p + theme(panel.spacing.x = unit(12, "pt"))
+save_fig(p, "ch11-fpca", w = 4.48, h = 2.32)
+keep("ch11.pc1_icc", 100 * icc1, 0)
 
 # == 実測データで確かめる（Lab B） ==
 

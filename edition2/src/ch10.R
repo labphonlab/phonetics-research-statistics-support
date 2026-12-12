@@ -84,11 +84,11 @@ dp <- bind_rows(
   tibble(prior = "尺度を考えた事前分布", y = as.vector(y_w)))
 p <- ggplot(dp, aes(y)) +
   geom_histogram(binwidth = 10, fill = "grey60", colour = "grey30",
-                 linewidth = 0.2) +
+                 linewidth = 0.47) +
   facet_wrap(~ prior, ncol = 1, scales = "free_y") +
   coord_cartesian(xlim = c(-300, 300)) +
   labs(x = "事前予測の VOT（ms）", y = "度数")
-save_fig(p, "ch10-prior-predictive", w = 5.2, h = 3.6)
+save_fig(p, "ch10-prior-predictive", w = 3.92, h = 2.71)
 
 # == 当てはめと収束の診断 ==
 
@@ -114,8 +114,8 @@ keep("ch10.n_div", n_div, 0)
 # --- チャンク: fig-trace ---
 p <- mcmc_trace(m_slope, pars = c("b_conditionvoiceless",
   "sd_speaker__conditionvoiceless"), facet_args = list(ncol = 1)) +
-  theme_book(9) + theme(legend.position = "none")
-save_fig(p, "ch10-trace", w = 5.4, h = 3.4)
+  theme_book() + theme(legend.position = "none")
+save_fig(p, "ch10-trace", w = 4.2, h = 2.64)
 
 # == 事後予測チェックとモデルの修正 ==
 
@@ -134,12 +134,12 @@ keep("ch10.ppp_vd", ppp[["voiced"]], 2)
 keep("ch10.ppp_vl", ppp[["voiceless"]], 2)
 
 # --- チャンク: fig-ppc ---
-p1 <- ppc_dens_overlay(vot$VOT, yrep[1:40, ]) + theme_book(9) +
+p1 <- ppc_dens_overlay(vot$VOT, yrep[1:40, ]) + theme_book() +
   labs(x = "VOT（ms）")
 p2 <- ppc_stat_grouped(vot$VOT, yrep, group = vot$condition,
-                       stat = "sd") + theme_book(9) +
+                       stat = "sd") + theme_book() +
   theme(legend.position = "none")
-save_fig(p1 / p2, "ch10-ppc", w = 5.4, h = 4.6)
+save_fig(p1 / p2, "ch10-ppc", w = 4.48, h = 3.82)
 
 # --- チャンク: fit-het ---
 f_het <- bf(VOT ~ condition + (1 + condition | speaker) +
@@ -155,8 +155,8 @@ yrep2 <- posterior_predict(m_het, ndraws = 1000)
 sd_rep2 <- t(apply(yrep2, 1, sd_by))
 ppp2 <- colMeans(sweep(sd_rep2, 2, sd_obs) >= 0)
 np2 <- nuts_params(m_het)
-rh2 <- summarise_draws(as_draws_df(m_het), "rhat") |>
-  filter(variable != "lp__")
+rh2 <- summarise_draws(as_draws_df(m_het), "rhat", "ess_bulk",
+  "ess_tail") |> filter(variable != "lp__")
 c(ppp2, divergent = sum(np2$Value[np2$Parameter == "divergent__"]),
   max_rhat = max(rh2$rhat, na.rm = TRUE))
 keep("ch10.ppp2_vd", ppp2[["voiced"]], 2)
@@ -211,7 +211,7 @@ p <- ggplot(tibble(b = b_post), aes(b)) +
   scale_linetype_manual(values = c("solid", "dashed", "dotted"),
                         name = NULL) +
   labs(x = "無声と有声の VOT の差（ms）", y = "事後密度")
-save_fig(p, "ch10-three-values", w = 5.2, h = 3.2)
+save_fig(p, "ch10-three-values", w = 4.2, h = 2.58)
 
 # --- チャンク: recovery ---
 sg_vd <- exp(dr$b_sigma_Intercept)
@@ -312,7 +312,8 @@ p <- ggplot(dl, aes(diff, linetype = target)) +
   scale_linetype_manual(values = c("solid", "dashed", "dotted"),
                         name = NULL) +
   labs(x = "無声 − 有声の VOT の差（ms）", y = "予測密度")
-save_fig(p, "ch10-new-speaker", w = 5.2, h = 3.2)
+p <- p + theme(plot.margin = margin(5.5, 10, 5.5, 5.5))
+save_fig(p, "ch10-new-speaker", w = 4.2, h = 2.58)
 
 # == モデル比較：LOO と話者単位の交差検証 ==
 
@@ -343,6 +344,11 @@ loo_compare(kf)
 lc <- as.data.frame(loo_compare(loos))
 kc <- as.data.frame(loo_compare(kf))
 row_of <- function(d, m) d[d$model == m, ]
+pw <- sapply(kf, function(k) k$pointwise[, "elpd_kfold"])
+se_spk <- function(a, b) {   # 話者ごとに差を合計してから標準誤差を出す
+  d <- tapply(pw[, a] - pw[, b], vot$speaker, sum)
+  sqrt(length(d) * var(d))
+}
 keep("ch10.loo_best", lc$model[1], 0)
 keep("ch10.loo_second", lc$model[2], 0)
 keep("ch10.loo_gap", abs(lc$elpd_diff[2]), 1)
@@ -353,8 +359,10 @@ keep("ch10.cv_best", kc$model[1], 0)
 keep("ch10.cv_second", kc$model[2], 0)
 keep("ch10.kf_gap", abs(kc$elpd_diff[2]), 1)
 keep("ch10.kf_gap_se", kc$se_diff[2], 1)
+keep("ch10.kf_gap_se_spk", se_spk("het", "slope"), 1)
 keep("ch10.kf_int_gap", abs(row_of(kc, "int")$elpd_diff), 1)
 keep("ch10.kf_int_se", row_of(kc, "int")$se_diff, 1)
+keep("ch10.kf_int_se_spk", se_spk("het", "int"), 1)
 
 # == よくある誤り：診断を見ずに結果を読む ==
 
@@ -405,18 +413,18 @@ keep("ch10.h95_rhat", max(sm_h$rhat, na.rm = TRUE), 3)
 keep("ch10.h95_ess", min(sm_h$ess_bulk, sm_h$ess_tail, na.rm = TRUE), 0)
 
 # == 報告の書き方 ==
-keep("ch10.rep_rhat", max(sm$rhat, na.rm = TRUE), 3)
-keep("ch10.rep_ess", min(sm$ess_bulk, sm$ess_tail, na.rm = TRUE), 0)
-keep("ch10.rep_div", n_div, 0)
+keep("ch10.rep_rhat", max(rh2$rhat, na.rm = TRUE), 3)
+keep("ch10.rep_ess", min(rh2$ess_bulk, rh2$ess_tail, na.rm = TRUE), 0)
+keep("ch10.rep_div", sum(np2$Value[np2$Parameter == "divergent__"]), 0)
 keep("ch10.rep_b", mean(b_post), 1)
 keep("ch10.rep_lo", quantile(b_post, 0.025), 1)
 keep("ch10.rep_hi", quantile(b_post, 0.975), 1)
 keep("ch10.rep_q_lo", qs[1, "new_spk"], 1)
 keep("ch10.rep_q_hi", qs[2, "new_spk"], 1)
 keep("ch10.rep_wide", sens_tab$b_mean[1], 1)
-keep("ch10.rep_rhat_en", max(sm$rhat, na.rm = TRUE), 3)
-keep("ch10.rep_ess_en", min(sm$ess_bulk, sm$ess_tail, na.rm = TRUE), 0)
-keep("ch10.rep_div_en", n_div, 0)
+keep("ch10.rep_rhat_en", max(rh2$rhat, na.rm = TRUE), 3)
+keep("ch10.rep_ess_en", min(rh2$ess_bulk, rh2$ess_tail, na.rm = TRUE), 0)
+keep("ch10.rep_div_en", sum(np2$Value[np2$Parameter == "divergent__"]), 0)
 keep("ch10.rep_b_en", mean(b_post), 1)
 keep("ch10.rep_lo_en", quantile(b_post, 0.025), 1)
 keep("ch10.rep_hi_en", quantile(b_post, 0.975), 1)

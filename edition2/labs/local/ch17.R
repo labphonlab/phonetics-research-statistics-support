@@ -14,6 +14,10 @@ nodes <- tribble(
   "交絡", "Z 発話速度", 1, 1, "交絡", "X 頻度", 0, 0, "交絡", "Y 持続時間", 2, 0,
   "媒介", "X 強調", 0, 0, "媒介", "M 発話速度", 1, 1, "媒介", "Y 持続時間", 2, 0,
   "合流点", "X 強勢", 0, 1, "合流点", "Y 持続時間", 2, 1, "合流点", "C 解析に残る", 1, 0)
+# パネルの並びは、キャプションと直後の箇条書き、res3 の「構造」の列と同じ順にする。
+# 文字のままだと facet_wrap が並べ替えてしまい、交絡・合流点・媒介 の順になる。
+.panel_lv <- c("交絡", "媒介", "合流点")
+nodes <- mutate(nodes, panel = factor(panel, levels = .panel_lv))
 edges <- tribble(
   ~panel, ~from, ~to,
   "交絡", "Z 発話速度", "X 頻度", "交絡", "Z 発話速度", "Y 持続時間",
@@ -21,21 +25,46 @@ edges <- tribble(
   "媒介", "X 強調", "M 発話速度", "媒介", "M 発話速度", "Y 持続時間",
   "媒介", "X 強調", "Y 持続時間",
   "合流点", "X 強勢", "C 解析に残る", "合流点", "Y 持続時間", "C 解析に残る",
-  "合流点", "X 強勢", "Y 持続時間")
+  "合流点", "X 強勢", "Y 持続時間") |>
+  mutate(panel = factor(panel, levels = .panel_lv))
+# 矢印はノードの中心どうしを結ぶと、ラベルの箱と文字を貫く。箱の縁で止める。
+# 箱の半分の大きさをデータの単位で見積もり、線分を両端で切り詰める。
+.fig_w <- 5.04; .fig_h <- 1.79              # 図の寸法（置き幅に合わせる。下の切り詰めの計算にも使う）
+.lab_pt <- 3 * .pt / 72.27                      # ラベルの文字の高さ（インチ）
+.em <- function(s) {                            # 全角は1em、半角は0.5em として幅を測る
+  ch <- strsplit(s, "")[[1]]
+  sum(ifelse(grepl("[ -~]", ch), 0.5, 1))
+}
+.x_in <- (.fig_w / 3 - 0.18) / 3.2                 # x の1単位が何インチか（パネル幅 ÷ x の幅）
+.y_in <- (.fig_h - 0.40) / 1.6                     # y の1単位が何インチか
+.half <- nodes |>
+  mutate(hw = (.em(name) * .lab_pt / 2 + 0.10) / .x_in,   # 0.10 は余白＋安全の見込み
+         hh = (.lab_pt * 0.75 + 0.09) / .y_in)
 e2 <- edges |>
-  left_join(nodes, by = c("panel", "from" = "name")) |>
-  left_join(nodes, by = c("panel", "to" = "name"), suffix = c("", "end"))
+  left_join(.half, by = c("panel", "from" = "name")) |>
+  left_join(.half, by = c("panel", "to" = "name"), suffix = c("", "end")) |>
+  mutate(dx = xend - x, dy = yend - y, len = sqrt(dx^2 + dy^2),
+         ux = dx / len, uy = dy / len,
+         # 中心から箱の縁までの距離（長方形と半直線の交点）
+         s0 = pmin(ifelse(abs(ux) > 1e-9, hw / abs(ux), Inf),
+                   ifelse(abs(uy) > 1e-9, hh / abs(uy), Inf)),
+         s1 = pmin(ifelse(abs(ux) > 1e-9, hwend / abs(ux), Inf),
+                   ifelse(abs(uy) > 1e-9, hhend / abs(uy), Inf)),
+         x = x + ux * s0, y = y + uy * s0,
+         xend = xend - ux * s1, yend = yend - uy * s1)
 p <- ggplot() +
   geom_segment(data = e2, aes(x = x, y = y, xend = xend, yend = yend,
                               linetype = (panel == "合流点" & to == "Y 持続時間")),
-               arrow = arrow(length = unit(2.5, "mm")), colour = "grey25",
-               show.legend = FALSE) +
+               arrow = arrow(length = unit(2, "mm"), type = "closed"),
+               colour = "grey25", linewidth = 0.46, show.legend = FALSE) +
   geom_label(data = nodes, aes(x, y, label = name), size = 3,
-             family = .book_font, linewidth = 0.3) +
+             family = .book_font, linewidth = 0.3,
+             label.padding = unit(0.18, "lines"), fill = "white") +
   scale_linetype_manual(values = c("solid", "dashed")) +
   facet_wrap(~panel) + coord_cartesian(xlim = c(-0.6, 2.6), ylim = c(-0.3, 1.3)) +
   theme_void(base_family = .book_font) + theme(strip.text = element_text(size = 10))
-save_fig(p, "ch17-dag", w = 6.2, h = 2.2)
+p <- p + theme(plot.margin = margin(3, 0, 0, 0))
+save_fig(p, "ch17-dag", w = .fig_w, h = .fig_h)
 g <- dagitty("dag { Z -> X; Z -> Y; X -> Y; X -> M; M -> Y;
                   X -> C; Y -> C }")
 adj_total <- adjustmentSets(g, exposure = "X", outcome = "Y",
@@ -77,9 +106,11 @@ sp <- spk |> slice(rep(1:n_spk, each = m)) |>
   mutate(rate = base_rate + rnorm(n(), 0, 0.5),
          dur = base_dur + 6 * (rate - base_rate) + rnorm(n(), 0, 8))
 sp <- sp |> group_by(speaker) |>
-  mutate(rate_w = rate - mean(rate)) |> ungroup()
+  mutate(rate_m = mean(rate), rate_w = rate - rate_m) |> ungroup()
 b_pool <- coef(lm(dur ~ rate, sp))[["rate"]]
-b_within <- coef(lm(dur ~ rate_w + speaker, sp))[["rate_w"]]
+m_wb <- lmer(dur ~ rate_w + rate_m + (1 | speaker), sp)
+b_within <- fixef(m_wb)[["rate_w"]]
+b_between <- fixef(m_wb)[["rate_m"]]
 
 # -------- 研究者の自由度と分岐の庭
 fork_once <- function(n = 20) {
@@ -88,12 +119,12 @@ fork_once <- function(n = 20) {
   grid <- expand.grid(y = c("y1", "y2", "y3"), out = c(Inf, 3, 2.5),
                       cov = c(FALSE, TRUE), sub = c("all", "M", "F"),
                       stringsAsFactors = FALSE)
+  grid <- grid[grid$sub == "all" | !grid$cov, ]  # 男女別は共変量なし
   p <- apply(grid, 1, function(r) {
     dd <- d; dd$yy <- dd[[r[["y"]]]]
     dd <- dd[abs(scale(dd$yy)) < as.numeric(r[["out"]]), ]
     if (r[["sub"]] != "all") dd <- dd[dd$sex == r[["sub"]], ]
-    use_cov <- r[["cov"]] == "TRUE" && r[["sub"]] == "all"
-    f <- if (use_cov) yy ~ g + sex else yy ~ g
+    f <- if (r[["cov"]] == "TRUE") yy ~ g + sex else yy ~ g
     coef(summary(lm(f, dd)))["g", 4]
   })
   c(first = p[1], min = min(p))
@@ -101,7 +132,7 @@ fork_once <- function(n = 20) {
 set.seed(19)
 fk <- t(replicate(1000, fork_once()))
 c(single = mean(fk[, 1] < 0.05), any_of_all = mean(fk[, 2] < 0.05))
-n_paths <- 3 * 3 * 2 * 3
+n_paths <- 3 * 3 * (2 + 1 + 1)  # 応答 × 外れ値 × (全員2・男1・女1)
 opt_stop <- function(n0 = 20, add = 10, max_add = 3) {
   g <- rep(0:1, each = n0); y <- rnorm(2 * n0)
   for (k in 0:max_add) {
@@ -136,13 +167,26 @@ mv <- bind_cols(mv, bind_rows(lapply(seq_len(nrow(mv)), function(i)
 mv <- mv |> mutate(lo = est - 1.96 * se, hi = est + 1.96 * se) |>
   arrange(est) |> mutate(rank = row_number())
 summary(mv$est)
-p <- ggplot(mv, aes(rank, est)) +
+# 対象と母音の集合ごとに枠を分け、尺度は形、モデルは塗りで示す
+mv_f <- mv |> arrange(desc(adult), set, est) |>
+  mutate(target = fct_inorder(paste0(if_else(adult, "成人", "全員"), "\n",
+                                     if_else(set == "a", "8母音", "4母音")))) |>
+  group_by(target) |> mutate(r = row_number()) |> ungroup()
+p <- ggplot(mv_f, aes(r, est)) +
   geom_hline(yintercept = 0, linetype = "dashed", colour = "grey40") +
-  geom_linerange(aes(ymin = lo, ymax = hi), colour = "grey60") +
-  geom_point(aes(shape = mod), size = 1.8) +
-  scale_shape_manual(values = c(16, 1), name = "モデル") +
-  labs(x = "分析の番号（推定値の順）", y = "標準化した差（SD 単位）")
-save_fig(p, "ch17-multiverse", w = 5.2, h = 3.2)
+  geom_linerange(aes(ymin = lo, ymax = hi, colour = mod)) +
+  geom_point(aes(shape = resp, fill = mod), size = 1.8) +
+  scale_shape_manual(values = c(dur = 21, log_dur = 24), name = "尺度",
+                     labels = c("ms", "対数")) +
+  scale_fill_manual(values = c(lm = "white", lmer = "black"),
+                    name = "モデル", labels = c("lm（参考）", "lmer")) +
+  scale_colour_manual(values = c(lm = "grey65", lmer = "grey20"),
+                      guide = "none") +
+  guides(fill = guide_legend(override.aes = list(shape = 21))) +
+  facet_grid(~ target) +
+  scale_x_continuous(breaks = NULL, expand = expansion(add = 0.8)) +
+  labs(x = "枠の中は推定値の順", y = "標準化した差（SD 単位）")
+save_fig(p, "ch17-multiverse", w = 4.2, h = 2.58)
 
 # -------- 事前登録
 

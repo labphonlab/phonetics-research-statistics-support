@@ -49,12 +49,12 @@ agg <- perc |> filter(f0 == 250) |>
   group_by(listener, vot) |> summarise(p = mean(resp))
 mean_p <- agg |> group_by(vot) |> summarise(p = mean(p))
 p <- ggplot(agg, aes(vot, p)) +
-  geom_line(aes(group = listener), colour = "grey55", linewidth = 0.4) +
+  geom_line(aes(group = listener), colour = "grey55", linewidth = 0.46) +
   geom_line(data = mean_p, linewidth = 1.2) +
   geom_point(data = mean_p, size = 2) +
   geom_hline(yintercept = 0.5, linetype = "dashed", colour = "grey40") +
   labs(x = "VOT（ms）", y = "無声と答えた割合")
-save_fig(p, "ch12-ident-listeners", w = 4.6, h = 3.2)
+save_fig(p, "ch12-ident-listeners", w = 3.92, h = 2.73)
 
 # == ロジスティック混合効果モデルで境界と傾きを推定する ==
 
@@ -69,6 +69,15 @@ bd_fun <- function(b, f0 = 250)
   unname(40 - (b["(Intercept)"] + b["f0_c"] * (f0 - 250)) / b["vot_c"])
 wt_fun <- function(b) unname(b["f0_c"] / b["vot_c"])
 bd1 <- bd_fun(b); w1 <- wt_fun(b)
+cf1 <- coef(m1)$listener   # 聞き手ごとの境界の平均
+bd_mean <- mean(40 - cf1[["(Intercept)"]] / cf1[["vot_c"]])
+mean_curve <- function(vot) {
+  mean(plogis(cf1[["(Intercept)"]] + cf1[["vot_c"]] * (vot - 40))) - 0.5
+}
+bd_mean_curve <- uniroot(mean_curve, range(perc$vot))$root
+round(c(fixed_effect_boundary_ms = bd1,
+        mean_listener_boundary_ms = bd_mean,
+        mean_curve_boundary_ms = bd_mean_curve), 2)
 keep("ch12.b_vot", b[["vot_c"]], 3)
 keep("ch12.b_vot2", b[["vot_c"]], 3)
 keep("ch12.b0", b[["(Intercept)"]], 3)
@@ -76,6 +85,7 @@ keep("ch12.bd1", bd1, 1)
 keep("ch12.truth_A", truth$boundary[["A"]], 0)
 keep("ch12.truth_B", truth$boundary[["B"]], 0)
 keep("ch12.truth_mean", mean(truth$boundary), 1)
+keep("ch12.bd_mean", bd_mean, 1)
 keep("ch12.bd1b", bd1, 1)
 
 # == 境界と重みの信頼区間 ==
@@ -92,16 +102,14 @@ dl <- rbind(boundary = delta(bd_fun), weight = delta(wt_fun))
 round(dl, 3)
 
 # --- チャンク: boot ---
-dir.create("_cache/ch12", recursive = TRUE, showWarnings = FALSE)
-cache_f <- "_cache/ch12/boot.rds"
 m_fast <- update(m1, nAGQ = 0)   # 当て直しを速くする近似
-if (file.exists(cache_f)) bt <- readRDS(cache_f) else {
-  set.seed(12)
-  stat <- function(m) c(bd_fun(fixef(m)), wt_fun(fixef(m)))
-  bt <- bootMer(m_fast, stat, nsim = 100)$t
-  saveRDS(bt, cache_f)
-}
-ci_bt <- apply(bt, 2, quantile, c(0.025, 0.975))
+set.seed(12)
+stat <- function(m) c(bd_fun(fixef(m)), wt_fun(fixef(m)))
+boot <- bootMer(m_fast, stat, nsim = 100)
+bt <- boot$t
+cat("有効な反復数（境界、重み）:", colSums(is.finite(bt)), "/", nrow(bt), "\n")
+bt[!is.finite(bt)] <- NA_real_
+ci_bt <- apply(bt, 2, quantile, c(0.025, 0.975), na.rm = TRUE)
 colnames(ci_bt) <- c("boundary", "weight"); round(ci_bt, 3)
 keep("ch12.bd_est", dl["boundary", "est"], 1)
 keep("ch12.bd_dlo", dl["boundary", "lo"], 1)
@@ -114,6 +122,8 @@ keep("ch12.w_dhi", dl["weight", "hi"], 3)
 keep("ch12.w_blo", ci_bt[1, "weight"], 3)
 keep("ch12.w_bhi", ci_bt[2, "weight"], 3)
 keep("ch12.nboot", nrow(bt), 0)
+keep("ch12.w_eq", dl["weight", "est"], 3)
+keep("ch12.w_bd", -dl["weight", "est"], 3)
 
 # == 手がかりの重み：換算と標準化 ==
 
@@ -143,6 +153,9 @@ keep("ch12.w_full2", wt_fun(b), 3)
 keep("ch12.share_narrow", 100 * bz_n[["f0"]] / sum(abs(bz_n)), 0)
 keep("ch12.share_full", 100 * share[["f0"]], 0)
 
+# --- チャンク: shift-values ---
+shift <- delta(function(b) bd_fun(b, 220) - bd_fun(b, 280))
+
 # --- チャンク: fig-curves ---
 grid <- expand.grid(vot_c = seq(-30, 30, length.out = 100),
                     f0_c = c(-30, 0, 30))
@@ -158,10 +171,12 @@ p <- ggplot(grid, aes(vot, p, linetype = F0)) + geom_line() +
   scale_shape_manual(values = BOOK_SHAPES[1:3], name = "onset F0（Hz）") +
   geom_hline(yintercept = 0.5, colour = "grey60", linewidth = 0.3) +
   labs(x = "VOT（ms）", y = "無声と答える確率")
-save_fig(p, "ch12-curves-f0", w = 5, h = 3.3)
+save_fig(p, "ch12-curves-f0", w = 3.92, h = 2.59)
 keep("ch12.bd_lo", bd_fun(b, 220), 1)
 keep("ch12.bd_hi", bd_fun(b, 280), 1)
 keep("ch12.bd_diff", bd_fun(b, 220) - bd_fun(b, 280), 1)
+keep("ch12.bd_diff_lo", shift["lo"], 1)
+keep("ch12.bd_diff_hi", shift["hi"], 1)
 
 # == 聞き手の違い ==
 
@@ -245,19 +260,16 @@ two_stage <- function(d) {
 ts1 <- two_stage(perc)
 c(range(ts1$bd), n_out = sum(ts1$bd < 10 | ts1$bd > 70))
 c(sd_two_stage = sd(ts1$bd), sd_true = sd(true_i$b))
+aggregate(bd ~ group, ts1, mean)  # 群内の個人境界の等重み平均
 
 # --- チャンク: two-stage-sim ---
-cache_f <- "_cache/ch12/twostage.rds"
-if (file.exists(cache_f)) ts_sim <- readRDS(cache_f) else {
-  ts_sim <- do.call(rbind, lapply(1:300, function(i) {
-    d <- sim_ident(seed = 5000 + i, shift = 0)
-    s <- two_stage(d); tb <- unique(d[, c("listener", "b")])
-    data.frame(p = t.test(bd ~ group, s)$p.value, sd_ts = sd(s$bd),
-               sd_true = sd(tb$b), out = mean(s$bd < 10 | s$bd > 70),
-               ext = max(abs(s$bd - 40)))
-  }))
-  saveRDS(ts_sim, cache_f)
-}
+ts_sim <- do.call(rbind, lapply(1:300, function(i) {
+  d <- sim_ident(seed = 5000 + i, shift = 0)
+  s <- two_stage(d); tb <- unique(d[, c("listener", "b")])
+  data.frame(p = t.test(bd ~ group, s)$p.value, sd_ts = sd(s$bd),
+             sd_true = sd(tb$b), out = mean(s$bd < 10 | s$bd > 70),
+             ext = max(abs(s$bd - 40)))
+}))
 keep("ch12.ts_min", min(ts1$bd), 1)
 keep("ch12.ts_max", max(ts1$bd), 1)
 keep("ch12.ts_sd", sd(ts1$bd), 1)
@@ -273,13 +285,17 @@ keep("ch12.sim_fp", 100 * mean(ts_sim$p < 0.05), 1)
 # == 実測データで確かめる（Lab B） ==
 
 # --- チャンク: h95 ---
-h95 <- load_h95() |> filter(group %in% c("男性", "女性"),
+h95_import <- load_h95()
+h95 <- h95_import |> filter(group %in% c("男性", "女性"),
                             vowel %in% c("E", "{")) |>
   mutate(is_ae = as.numeric(vowel == "{"), f1_z = as.numeric(scale(f1)),
          f2_z = as.numeric(scale(f2)), dur_z = as.numeric(scale(dur)))
 m_h <- glmer(is_ae ~ f1_z + f2_z + dur_z + (1 | speaker),
              family = binomial, data = h95)
+c(imported = nrow(h95_import), analysed = nobs(m_h))
 round(coef(summary(m_h)), 3)
+h95 |> group_by(group, vowel) |>
+  summarise(across(c(f1, f2, dur), mean), .groups = "drop")
 keep("ch12.h_f1", fixef(m_h)[["f1_z"]], 2)
 keep("ch12.h_f2", fixef(m_h)[["f2_z"]], 2)
 keep("ch12.h_dur", fixef(m_h)[["dur_z"]], 2)
@@ -292,6 +308,10 @@ keep("ch12.rep_bd_hi", dl["boundary", "hi"], 1)
 keep("ch12.rep_w", dl["weight", "est"], 3)
 keep("ch12.rep_w_lo", dl["weight", "lo"], 3)
 keep("ch12.rep_w_hi", dl["weight", "hi"], 3)
+keep("ch12.rep_w_neg", -dl["weight", "est"], 3)
+keep("ch12.rep_shift", shift["est"], 1)
+keep("ch12.rep_shift_lo", shift["lo"], 1)
+keep("ch12.rep_shift_hi", shift["hi"], 1)
 keep("ch12.rep_n_en", nrow(perc), 0)
 keep("ch12.rep_bd_en", dl["boundary", "est"], 1)
 keep("ch12.rep_bd_lo_en", dl["boundary", "lo"], 1)
@@ -299,6 +319,10 @@ keep("ch12.rep_bd_hi_en", dl["boundary", "hi"], 1)
 keep("ch12.rep_w_en", dl["weight", "est"], 3)
 keep("ch12.rep_w_lo_en", dl["weight", "lo"], 3)
 keep("ch12.rep_w_hi_en", dl["weight", "hi"], 3)
+keep("ch12.rep_w_neg_en", -dl["weight", "est"], 3)
+keep("ch12.rep_shift_en", shift["est"], 1)
+keep("ch12.rep_shift_lo_en", shift["lo"], 1)
+keep("ch12.rep_shift_hi_en", shift["hi"], 1)
 
 # == まとめ ==
 

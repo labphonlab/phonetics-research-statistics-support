@@ -6,6 +6,8 @@
 
 **第1版**（『― RとColaboratoryで学ぶ実践ハンドブック』、2026年9月）のコードとノートブックは、タグ `v1.0.0` に残してある。第1版の章番号と第2版の章番号は対応しない。第1版の正誤は、下の `ERRATA.md` の「第1版」の節にまとめた。
 
+刊行時点のファイルは [第2版の固定版 v2.0.0](https://github.com/labphonlab/phonetics-research-statistics-support/releases/tag/v2.0.0) から取得できます。
+
 ## 中身
 
 | 場所 | 中身 |
@@ -13,7 +15,7 @@
 | `src/chNN.R` | 章ごとのコード。本文の数値と図を作る計算が、本文に出てくる順で入っている |
 | `R/setup.R`・`R/sim.R` | 共通の設定（図の様式・数値の書式）と、擬似データ・実測データを用意する関数 |
 | `data/` | 実測データの控えと、そのライセンス |
-| `labs/webr/` | ブラウザで動く対話教材（L1） |
+| `labs/webr/` | webR の対話教材の qmd（L1。第7章の1本） |
 | `labs/colab/`・`labs/local/` | Colab のノートブックと、Posit Cloud・手元の R で動くスクリプト（L2・L3） |
 | `solutions/chNN.md` | 練習問題の解答の例（全22章） |
 | `renv.lock`・`DESCRIPTION` | 本書の実行に使ったパッケージの版 |
@@ -27,7 +29,7 @@ install.packages("renv")
 renv::restore()
 ```
 
-実習の環境は三層ある。ブラウザだけで動く webR の教材（`labs/webr/`）、Colab と Posit Cloud（`labs/colab/`）、手元の RStudio と renv（`labs/local/`）である。選び方は本書の序章と「本書の使い方」に書いた。
+実習の環境は三層ある。webR（ブラウザの中で動く R）の対話教材の qmd（`labs/webr/`。[ブラウザで実行する第7章の対話教材](https://labphonlab.github.io/phonetics-library/support/statistics/webr/ch07_partial_pooling.html)）、Colab と Posit Cloud（`labs/colab/`）、手元の RStudio と renv（`labs/local/`）である。選び方は本書の序章と「本書の使い方」に書いた。
 
 ### 章ごとのコードの走らせ方
 
@@ -62,3 +64,7 @@ CSJ や CEJC などのコーパスの音声・転記・派生値は、本にも�
 ## ライセンス
 
 リポジトリのライセンスは `../LICENSE`。`data/` の2つのデータは phonTools 由来で、`data/LICENSE_phonTools.txt` に従う。
+
+### 第12章の固定版確認
+
+固定版の確認例 `statistics-v2-p1-check` では、展開した実習フォルダで `Rscript --vanilla labs/local/ch12.R` を実行する。確認環境はmacOS・R 4.6.1。実測部は h95 の1,668行を取り込み、成人の /ɛ/ と /æ/ の186行を使う。配布時に同じ版を特定できる取得先をサポートページに記録する。Colab・Posit Cloudのクラウド環境はこの確認の対象外である。

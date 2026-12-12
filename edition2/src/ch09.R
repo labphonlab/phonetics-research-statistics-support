@@ -36,11 +36,11 @@ spk_m <- f0d |> group_by(speaker, condition, time) |>
 grand <- f0d |> group_by(condition, time) |> summarise(f0 = mean(f0))
 p <- ggplot(spk_m, aes(time, f0, group = interaction(speaker, condition),
                        linetype = condition)) +
-  geom_line(colour = "grey55", linewidth = 0.4) +
+  geom_line(colour = "grey55", linewidth = 0.46) +
   geom_line(data = grand, aes(group = condition), linewidth = 1.1) +
   scale_linetype_manual(values = c("solid", "dashed"), name = "条件") +
   labs(x = "正規化時間", y = "F0（Hz）")
-save_fig(p, "ch09-trajectories", w = 5.2, h = 3.2)
+save_fig(p, "ch09-trajectories", w = 4.2, h = 2.58)
 
 # --- チャンク: tpoint ---
 spk_t <- f0d |> group_by(speaker, condition, time) |>
@@ -96,13 +96,13 @@ nd <- expand_grid(time = seq(0, 1, length.out = 101),
   mutate(cond_o = factor(condition, c("A", "B"), ordered = TRUE))
 nd$sm <- predict(m_sm, nd, exclude = "s(speaker)")
 nd$lin <- predict(m_lin, nd, exclude = "s(speaker)")
-off <- mean(d9$f0) - mean(nd$sm)
 p <- ggplot(nd, aes(time)) +
-  geom_point(data = grand, aes(y = f0 - off), shape = 1, colour = "grey30") +
+  geom_point(data = grand, aes(y = f0), shape = 1, colour = "grey30") +
   geom_line(aes(y = sm), linewidth = 0.9) +
   geom_line(aes(y = lin), linetype = "dashed", linewidth = 0.8) +
   facet_wrap(~ condition) + labs(x = "正規化時間", y = "F0（Hz）")
-save_fig(p, "ch09-lin-vs-smooth", w = 5.6, h = 2.8)
+p <- p + theme(panel.spacing.x = unit(12, "pt"))
+save_fig(p, "ch09-lin-vs-smooth", w = 4.48, h = 2.24)
 
 # == モデルを当てて出力を読む ==
 
@@ -163,7 +163,7 @@ g <- draw(m_ar, select = c("s(time)", "s(time):cond_oB"),
           ci_level = 0.95)
 
 # --- チャンク: fig-draw ---
-save_fig(g, "ch09-gratia-draw", w = 5.6, h = 2.6)
+save_fig(g, "ch09-gratia-draw", w = 4.48, h = 2.08)
 
 # --- チャンク: diff-band ---
 seed_keep <- function(seed, expr) {
@@ -233,6 +233,9 @@ b_ar$truth <- cur(truth$peak_B, truth$height_B) -
   cur(truth$peak_A, truth$height_A)
 b_noar$truth <- b_ar$truth
 cross <- tt0[which(b_ar$truth > 0)[1]]
+# このデータの12名の山の位置のずれ（sim_f0_traj() と同じ種・順序で引く）
+pk_shift <- seed_keep(2024, { rnorm(12, 0, truth$sd_speaker)
+  mean(rnorm(12, 0, truth$sd_peak)) })
 
 # --- チャンク: fig-diff ---
 bb <- bind_rows(`AR(1) なし` = b_noar, `AR(1) あり` = b_ar,
@@ -245,9 +248,10 @@ p <- ggplot(bb, aes(time)) +
   geom_line(aes(y = truth), linetype = "dashed", linewidth = 0.7) +
   geom_line(aes(y = est), linewidth = 0.9) +
   facet_wrap(~ model, ncol = 1) +
-  labs(x = "正規化時間", y = "B − A の差（Hz）")
-save_fig(p, "ch09-difference", w = 5.4, h = 4.2)
+  labs(x = "正規化時間（0〜1）", y = "B − A の差（Hz）")
+save_fig(p, "ch09-difference", w = 4.48, h = 3.48)
 keep("ch09.cross_truth", cross, 2)
+keep("ch09.pk_shift", -pk_shift, 3)
 keep("ch09.w_noar_pw", wtxt(w_all$noar_pw), 0)
 keep("ch09.w_noar_sim", wtxt(w_all$noar_sim), 0)
 keep("ch09.w_ar_pw", wtxt(w_all$ar_pw), 0)
@@ -363,15 +367,20 @@ keep("ch09.vw_se_pct", 100 * (mean(sev1) / mean(sev0) - 1), 0)
 # == 実測データについて ==
 
 # == 報告の書き方 ==
+
+# --- チャンク: report-windows ---
+stopifnot(identical(as.numeric(w_all$ar_sim$sign), c(-1, 1)))
+span_txt <- function(i, sep) paste(formatC(unlist(
+  w_all$ar_sim[i, c("from", "to")]), 2, format = "f"), collapse = sep)
 keep("ch09.rep_acf0", acf0[2], 2)
 keep("ch09.rep_acf1", acf1[2], 2)
-keep("ch09.rep_w1", wtxt(w_all$ar_sim[1, ]), 0)
-keep("ch09.rep_w2", wtxt(w_all$ar_sim[2, ]), 0)
+keep("ch09.rep_w1", span_txt(1, "〜"), 0)
+keep("ch09.rep_w2", span_txt(2, "〜"), 0)
 keep("ch09.rep_kgap", max(abs(b15$est - b_ar$est)), 1)
 keep("ch09.rep_acf0_en", acf0[2], 2)
 keep("ch09.rep_acf1_en", acf1[2], 2)
-keep("ch09.rep_w1_en", wtxt(w_all$ar_sim[1, ]), 0)
-keep("ch09.rep_w2_en", wtxt(w_all$ar_sim[2, ]), 0)
+keep("ch09.rep_w1_en", span_txt(1, "–"), 0)
+keep("ch09.rep_w2_en", span_txt(2, "–"), 0)
 keep("ch09.rep_kgap_en", max(abs(b15$est - b_ar$est)), 1)
 
 # == まとめ ==

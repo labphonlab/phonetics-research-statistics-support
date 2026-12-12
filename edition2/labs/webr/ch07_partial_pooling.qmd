@@ -1,5 +1,6 @@
 ---
 title: "部分プーリングを動かして確かめる（第7章）"
+lang: ja
 format: live-html
 engine: knitr
 webr:
@@ -13,10 +14,10 @@ webr:
 
 スライダーで二つの量を変える。
 
-- **一人の話者の観測数**：話者 S02 が読んだ語の数（1〜20）
+- **話者 S02 の観測数**（条件ごと、1〜20）
 - **話者間の傾きの SD**：有声・無声の差が話者によってどれだけ違うか（ms）
 
-S02 の「単純な差」（その話者の平均の差）と、混合効果モデルの推定を比べる。観測が少ないほど、また話者間のばらつきが小さいほど、推定は全体の平均の側へ引き寄せられる。
+S02 の「単純な差」（その話者の無声条件と有声条件の平均の差）と、混合効果モデルの推定を比べる。ほかの条件をそろえると、観測数が少ない場合や話者間のばらつきが小さい場合に、S02 の推定は全体の条件差へ強く引き寄せられる傾向がある。
 
 ```{ojs}
 //| echo: false
@@ -25,6 +26,7 @@ viewof sd_slope = Inputs.range([2, 30], {value: 10, step: 1, label: "話者間�
 ```
 
 ```{webr}
+#| autorun: true
 #| input:
 #|   - n_obs
 #|   - sd_slope
@@ -44,17 +46,19 @@ d <- d[d$speaker != "S02" | d$word <= n_obs, ]
 
 fit <- lmer(VOT ~ condition + (1 + condition | speaker), data = d)
 s02 <- d[d$speaker == "S02", ]
-raw <- diff(tapply(s02$VOT, s02$condition, mean))
+raw <- unname(diff(tapply(s02$VOT, s02$condition, mean)))
 model <- coef(fit)$speaker["S02", "conditionvoiceless"]
 grand <- fixef(fit)[["conditionvoiceless"]]
-round(c(単純な差 = raw, モデルの推定 = model, 全体の平均 = grand,
-        引き寄せ率 = 100 * (raw - model) / (raw - grand)), 1)
+shrinkage <- if (isTRUE(all.equal(raw, grand))) NA_real_ else
+  100 * (raw - model) / (raw - grand)
+round(c(単純な差 = raw, モデルの推定 = model, 全体の条件差 = grand,
+        引き寄せ率 = shrinkage), 1)
 ```
 
 ## 試してみること
 
 1. 観測数を 20 から 1 まで下げ、引き寄せ率がどう変わるかを見る。
-2. 観測数を 2 に固定して、傾きの SD を 2 と 30 で比べる。ばらつきが大きいと、なぜ引き寄せが弱くなるのか。SD が小さいと引き寄せ率が 100% を超えることがある。全体の平均そのものも推定値で、S02 の観測が減ると少し動くからである。
+2. 観測数を 2 に固定して、傾きの SD を 2 と 30 で比べる。引き寄せ率は、S02 の単純な差からモデル推定への移動を、単純な差から全体の条件差までの距離に対する割合で示す。100% を超えたときは、モデル推定が全体の条件差を通り越している。単純な差と全体の条件差が数値上等しいときは割合を欠測とする。全体の条件差は設定を変えるたびにモデルから推定し直す。
 3. 傾きの SD を 2 にすると、`boundary (singular) fit` の警告が出ることがある。第7章「診断と収束」の節と照らし合わせて、何が起きているかを説明する。
 
 本書の紙面の数値（`sim_vot()` のデータ）とは乱数の作り方が違うので、値は一致しない。傾向を確かめるための教材である。

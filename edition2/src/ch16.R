@@ -69,7 +69,7 @@ p <- ggplot(lmk, aes(avg, diff)) +
   geom_hline(yintercept = ba[["bias"]], linewidth = 0.7) +
   geom_hline(yintercept = loa, linetype = "dashed", colour = "grey30") +
   labs(x = "2つの測定の平均（ms）", y = "差：MFA − 手動（ms）")
-save_fig(p, "ch16-bland-altman", w = 4.6, h = 3.2)
+save_fig(p, "ch16-bland-altman", w = 3.92, h = 2.73)
 keep("ch16.ba_bias", ba[["bias"]], 1)
 keep("ch16.ba_sd", ba[["sd"]], 1)
 keep("ch16.loa_lo", loa[1], 1)
@@ -199,10 +199,9 @@ keep("ch16.b_me_hi", b_me[["Q97.5"]], 2)
 # --- チャンク: sim-fail ---
 sim_f0_fail <- function(seed = 16, n_spk = 30, n_item = 30) {
   set.seed(seed)
+  pos <- c("medial", "final")
   d <- expand_grid(speaker = factor(sprintf("S%02d", 1:n_spk)),
-                   item = 1:n_item) |>
-    mutate(condition = rep(c("medial", "final"), length.out = n()),
-           condition = factor(condition, c("medial", "final")))
+                   item = 1:n_item, condition = factor(pos, pos))
   spk <- tibble(speaker = levels(d$speaker),
                 f0_spk = rnorm(n_spk, 0, 15),
                 noisy = rep(c(0, 1), length.out = n_spk),
@@ -219,6 +218,7 @@ sim_f0_fail <- function(seed = 16, n_spk = 30, n_item = 30) {
            f0_obs = if_else(failed == 1, NA_real_, f0_true))
 }
 fl <- sim_f0_fail()
+stopifnot(table(fl$speaker, fl$item, fl$condition) == 1)  # 交差の確認
 
 # --- チャンク: fail-rates ---
 rate <- fl |> group_by(condition) |>
@@ -253,8 +253,14 @@ or_crude <- exp(fixef(m_f0)[["conditionfinal"]])
 or_adj <- exp(fixef(m_f1)[["conditionfinal"]])
 or_creak <- exp(fixef(m_f1)[["creak_aud"]])
 or_noisy <- exp(fixef(m_f1)[["noisy"]])
+# 照合用：生成に使ったきしみ声そのもの（実データには無い）を入れる
+m_f2 <- glmer(failed ~ condition + creak + noisy + factor(floor) +
+                (1 | speaker), family = binomial, data = fl)
+or_true <- exp(fixef(m_f2)[["conditionfinal"]])
 keep("ch16.or_crude", or_crude, 2)
 keep("ch16.or_adj", or_adj, 2)
+keep("ch16.or_true", or_true, 2)
+keep("ch16.or_adj2", or_adj, 2)
 keep("ch16.or_creak", or_creak, 2)
 keep("ch16.or_noisy", or_noisy, 2)
 
@@ -305,7 +311,7 @@ p <- ggplot(tip, aes(delta, estimate)) +
   geom_ribbon(aes(ymin = lo, ymax = hi), fill = "grey80", alpha = 0.7) +
   geom_line(linewidth = 0.7) + geom_point(shape = 16, size = 1.8) +
   labs(x = "補った値に足すずれ δ（Hz）", y = "文末 − 文中の F0 差（Hz）")
-save_fig(p, "ch16-tipping", w = 4.6, h = 3.1)
+save_fig(p, "ch16-tipping", w = 3.92, h = 2.64)
 
 # --- チャンク: tip-values ---
 tp <- approx(tip$estimate, tip$delta, xout = 0)$y
@@ -345,11 +351,17 @@ keep("ch16.rep_sd", ba[["sd"]], 1)
 keep("ch16.rep_lo", loa[1], 1)
 keep("ch16.rep_hi", loa[2], 1)
 keep("ch16.rep_fail", 100 * mean(fl$failed), 1)
+keep("ch16.rep_mi", b_mi$estimate, 1)
+keep("ch16.rep_mi_se", b_mi$std.error, 1)
+keep("ch16.rep_tp", tp_lo, 0)
 keep("ch16.rep_bias_en", ba[["bias"]], 1)
 keep("ch16.rep_sd_en", ba[["sd"]], 1)
 keep("ch16.rep_lo_en", loa[1], 1)
 keep("ch16.rep_hi_en", loa[2], 1)
 keep("ch16.rep_fail_en", 100 * mean(fl$failed), 1)
+keep("ch16.rep_mi_en", b_mi$estimate, 1)
+keep("ch16.rep_mi_se_en", b_mi$std.error, 1)
+keep("ch16.rep_tp_en", tp_lo, 0)
 
 # == まとめ ==
 

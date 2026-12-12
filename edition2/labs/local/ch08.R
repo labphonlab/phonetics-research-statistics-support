@@ -42,6 +42,16 @@ marg <- sapply(c(0.5, 1, 2, 3),
                function(s) integrate(function(u)
                  plogis(1 + u) * dnorm(u, 0, s), -Inf, Inf)$value)
 round(rbind(sd = c(0.5, 1, 2, 3), cond = cond, marginal = marg), 3)
+S <- VarCorr(m)$listener; v_w <- VarCorr(m)$word[1, 1]
+new_p <- function(x) {            # x：雑音なし = 0、あり = 1
+  z <- c(1, x); s <- sqrt(drop(z %*% S %*% z) + v_w)
+  integrate(function(e) plogis(sum(fixef(m) * z) + e) * dnorm(e, 0, s),
+            -Inf, Inf)$value
+}
+c(clean = new_p(0), noisy = new_p(1))
+ob <- suppressWarnings(avg_predictions(m, by = "noise"))
+ob <- ob$estimate[match(c("なし", "あり"), ob$noise)]
+nw <- c(new_p(0), new_p(1))
 cols <- c("estimate", "conf.low", "conf.high")
 avg_predictions(m, by = "noise", re.form = NA)[, c("noise", cols)]
 avg_comparisons(m, variables = "noise", re.form = NA)[, cols]
@@ -102,7 +112,7 @@ p <- ggplot(qq, aes(theory, obs)) +
   geom_abline(linetype = "dashed", colour = "grey40") +
   geom_point(size = 0.6) + facet_wrap(vars(model)) +
   labs(x = "一様分布の分位点", y = "スケール化残差")
-save_fig(p, "ch08-dharma-qq", w = 5.2, h = 2.8)
+save_fig(p, "ch08-dharma-qq", w = 4.2, h = 2.26)
 
 # -------- 多項の応答：アクセント型を例に
 sim_accent <- function(seed = 88, n = 600) {
@@ -149,7 +159,8 @@ p <- ggplot(bind_rows(long, base),
   scale_linetype_manual(values = c("solid", "dashed", "dotted", "dotdash"),
                         name = NULL) +
   labs(x = "助詞の F0 の下がり（半音）", y = "予測確率")
-save_fig(p, "ch08-accent", w = 5.0, h = 3.2)
+p <- p + guides(linetype = guide_legend(nrow = 2))
+save_fig(p, "ch08-accent", w = 3.92, h = 2.51)
 
 # -------- 二山に分かれる連続量：二部モデルと単一モデル
 sim_prevoice <- function(seed = 87, n_spk = 16, n_word = 20) {
@@ -164,7 +175,8 @@ sim_prevoice <- function(seed = 87, n_spk = 16, n_word = 20) {
   d$pre_dur <- NA_real_
   k <- d$uses == 1
   d$pre_dur[k] <- rlnorm(sum(k), log(60) + v[d$speaker[k]], 0.3)
-  d$VOT <- if_else(d$uses == 1, -d$pre_dur, rnorm(nrow(d), 15, 6))
+  other <- rgamma(nrow(d), shape = 6.25, rate = 6.25 / 15)  # 正の値のみ
+  d$VOT <- if_else(d$uses == 1, -d$pre_dur, other)
   d
 }
 dp <- sim_prevoice()
@@ -175,8 +187,13 @@ mC <- lmer(VOT ~ cond + (1 | speaker) + (1 | word), data = dp)
 c(A_logodds = fixef(mA)[[2]], B_log = fixef(mB)[[2]],
   C_ms = fixef(mC)[[2]])
 tA <- coef(summary(mA))[2, ]; tB <- coef(summary(mB))[2, ]; tC <- coef(summary(mC))[2, ]
-pr_rate <- tapply(dp$uses, dp$cond, mean)
-gap <- mean(dp$VOT[dp$uses == 0]) - mean(dp$VOT[dp$uses == 1])
+stopifnot(all((dp$VOT < 0) == (dp$uses == 1)))   # 符号とラベルの一致
+cmp <- dp |> group_by(cond) |>
+  summarise(p = mean(uses), pre = mean(VOT[uses == 1]),
+            oth = mean(VOT[uses == 0]), all = mean(VOT))
+pr_rate <- setNames(cmp$p, cmp$cond)
+ciA <- exp(confint(mA, parm = "cond速い", method = "Wald"))
+ciB <- exp(confint(mB, parm = "cond速い", method = "Wald"))
 res_c <- simulateResiduals(mC, n = 250, seed = 3)
 pu_c <- testUniformity(res_c, plot = FALSE)$p.value
 
